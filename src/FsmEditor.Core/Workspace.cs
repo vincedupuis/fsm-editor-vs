@@ -13,10 +13,10 @@ namespace FsmEditor.Core
         public List<ConnectionPointInfo> Points { get; set; } = new List<ConnectionPointInfo>();
         /// <summary>It can be started by default (<see cref="FsmModel.HasDefaultEntry"/>).</summary>
         public bool DefaultEntry { get; set; } = true;
-        /// <summary>What entering it leads to at once (<see cref="Validation.AtOnceOf"/>).</summary>
-        public MachineAtOnce AtOnce { get; set; } = new MachineAtOnce();
+        /// <summary>The machine, for what entering it leads to at once (<see cref="SubmachineResolver.Summaries"/>).</summary>
+        public FsmModel Model { get; set; } = new FsmModel();
 
-        public static MachineSummary Of(FsmModel m) => new MachineSummary { Name = m.Name, Points = m.MachineConnectionPoints(), DefaultEntry = m.HasDefaultEntry(), AtOnce = Validation.AtOnceOf(m) };
+        public static MachineSummary Of(FsmModel m) => new MachineSummary { Name = m.Name, Points = m.MachineConnectionPoints(), DefaultEntry = m.HasDefaultEntry(), Model = m };
 
         /// <summary>
         /// The summary of a file's text, or null when it isn't a readable state machine. An old file's (XMI) are its
@@ -188,39 +188,73 @@ namespace FsmEditor.Core
                 if (string.Equals(Path.GetFullPath(file), Path.GetFullPath(documentFile), StringComparison.OrdinalIgnoreCase)) continue;
                 var s = summaryOf(file);
                 if (s == null) continue;
-                output.Add(new MachineInfo { Href = Hrefs.For(documentFile, file), Name = s.Name, File = display(file), Points = s.Points, DefaultEntry = s.DefaultEntry, AtOnce = s.AtOnce });
+                output.Add(new MachineInfo { Href = Hrefs.For(documentFile, file), Name = s.Name, File = display(file), Points = s.Points, DefaultEntry = s.DefaultEntry });
             }
             return output.OrderBy(m => m.Name, StringComparer.CurrentCulture).ToList();
         }
 
-        /// <summary>Reads the machines referenced by submachine states (by path), to learn their names and connection points.</summary>
-        public static Dictionary<string, SubmachineInfo> Resolve(string documentFile, FsmModel model, IReadOnlyList<MachineInfo> machines, Func<string, MachineSummary> summaryOf, Func<string, string> display)
-        {
-            var info = new Dictionary<string, SubmachineInfo>();
-            foreach (var href in model.Vertices.Where(v => v.Type == VertexType.State && v.Submachine.Length > 0).Select(v => v.Submachine).Distinct())
+        /// <summary>
+        /// Reads the machines referenced by submachine states (by path), to learn their names and connection points, and
+        /// what entering them leads to at once (seeing into their own submachines).
+        /// </summary>
+        public static Dictionary<string, SubmachineInfo> Resolve(string documentFile, FsmModel model, IReadOnlyList<MachineInfo> machines, Func<string, MachineSummary> summaryOf, Func<string, string> display) =>
+            Summaries(Path.GetFullPath(documentFile), model, (from, href) =>
             {
-                var known = machines.FirstOrDefault(m => m.Href == href);
-                if (known != null)
-                {
-                    info[href] = new SubmachineInfo { Found = true, Name = known.Name, File = known.File, Points = known.Points, DefaultEntry = known.DefaultEntry, AtOnce = known.AtOnce };
-                    continue;
-                }
-                // Outside the workspace, or written with a different relative path.
                 string file;
                 try
                 {
-                    file = Hrefs.ResolvePath(documentFile, href);
+                    file = Path.GetFullPath(Hrefs.ResolvePath(from, href));
                 }
                 catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
                 {
                     // Not a file path (characters a path can't hold): a machine that can't be found.
+                    return null;
+                }
+                var s = summaryOf(file);
+                if (s == null) return null;
+                // Outside the workspace, or written with a different relative path: shown by its path.
+                var known = string.Equals(from, Path.GetFullPath(documentFile), StringComparison.OrdinalIgnoreCase) ? machines.FirstOrDefault(m => m.Href == href) : null;
+                return new FoundMachine(file, known?.File ?? display(file), s);
+            });
+
+        /// <summary>A machine found at a submachine state's path; <see cref="Key"/> names its file.</summary>
+        public sealed class FoundMachine
+        {
+            public FoundMachine(string key, string file, MachineSummary summary)
+            {
+                Key = key;
+                File = file;
+                Summary = summary;
+            }
+
+            public string Key { get; }
+            public string File { get; }
+            public MachineSummary Summary { get; }
+        }
+
+        /// <summary>
+        /// The summaries of the machines <paramref name="model"/>'s submachine states reference, for
+        /// <see cref="Validation.Validate"/>: <paramref name="find"/> gives the machine at a path from the file
+        /// <paramref name="key"/> (null: none). Each one's <see cref="SubmachineInfo.AtOnce"/> sees into its own
+        /// submachines, and theirs, down to a machine already on the way (a cycle of submachines, which validation
+        /// reports).
+        /// </summary>
+        public static Dictionary<string, SubmachineInfo> Summaries(string key, FsmModel model, Func<string, string, FoundMachine> find, IReadOnlyList<string> visiting = null)
+        {
+            visiting = visiting ?? new[] { key };
+            var info = new Dictionary<string, SubmachineInfo>();
+            foreach (var href in model.Vertices.Where(v => v.Type == VertexType.State && v.Submachine.Length > 0).Select(v => v.Submachine).Distinct())
+            {
+                var m = find(key, href);
+                if (m == null)
+                {
                     info[href] = new SubmachineInfo { Found = false };
                     continue;
                 }
-                var s = summaryOf(file);
-                info[href] = s != null
-                    ? new SubmachineInfo { Found = true, Name = s.Name, File = display(file), Points = s.Points, DefaultEntry = s.DefaultEntry, AtOnce = s.AtOnce }
-                    : new SubmachineInfo { Found = false };
+                var seen = visiting.Contains(m.Key, StringComparer.OrdinalIgnoreCase)
+                    ? new MachineAtOnce()
+                    : Validation.AtOnceOf(m.Summary.Model, Summaries(m.Key, m.Summary.Model, find, visiting.Concat(new[] { m.Key }).ToList()));
+                info[href] = new SubmachineInfo { Found = true, Name = m.Summary.Name, File = m.File, Points = m.Summary.Points, DefaultEntry = m.Summary.DefaultEntry, AtOnce = seen };
             }
             return info;
         }

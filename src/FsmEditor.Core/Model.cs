@@ -480,8 +480,6 @@ namespace FsmEditor.Core
         public List<ConnectionPointInfo> Points { get; set; } = new List<ConnectionPointInfo>();
         /// <summary>It can be started by default (<see cref="FsmModel.HasDefaultEntry"/>).</summary>
         public bool DefaultEntry { get; set; } = true;
-        /// <summary>What entering it leads to at once (<see cref="Validation.AtOnceOf"/>).</summary>
-        public MachineAtOnce AtOnce { get; set; } = new MachineAtOnce();
     }
 
     /// <summary>What is known about a machine referenced by submachine states.</summary>
@@ -493,7 +491,7 @@ namespace FsmEditor.Core
         public List<ConnectionPointInfo> Points { get; set; } = new List<ConnectionPointInfo>();
         /// <summary>It can be started by default (<see cref="FsmModel.HasDefaultEntry"/>).</summary>
         public bool DefaultEntry { get; set; } = true;
-        /// <summary>What entering it leads to at once (<see cref="Validation.AtOnceOf"/>).</summary>
+        /// <summary>What entering it leads to at once, seeing into its own submachines (<see cref="Validation.AtOnceOf"/>).</summary>
         public MachineAtOnce AtOnce { get; set; } = new MachineAtOnce();
     }
 

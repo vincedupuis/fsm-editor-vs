@@ -106,12 +106,35 @@ namespace FsmEditor.Core.Tests
             const string leaves = "{ \"version\": 1, \"name\": \"Leaves\", \"type\": \"behavioral\", \"points\": [{ \"name\": \"out\", \"type\": \"exitPoint\" }], \"initial\": { \"target\": \"Q\" }, \"elements\": [{ \"name\": \"Q\", \"type\": \"state\", \"transitions\": [{ \"type\": \"external\", \"target\": \"Leaves.out\" }] }] }";
             const string again = "{ \"version\": 1, \"name\": \"Again\", \"type\": \"behavioral\", \"initial\": { \"target\": \"S\" }, \"elements\": [{ \"name\": \"S\", \"type\": \"state\", \"submachine\": \"Leaves.fsm\", \"points\": [{ \"name\": \"out\", \"type\": \"exitPoint\", \"transitions\": [{ \"type\": \"external\", \"target\": \"S\" }] }] }] }";
             var summary = MachineSummary.TryRead(leaves);
-            Assert.False(summary.AtOnce.Default.Finishes);
-            Assert.Equal(new[] { "out" }, summary.AtOnce.Default.Exits);
             var model = Load.LoadModel(again);
             var info = SubmachineResolver.Resolve("/m/Again.fsm", model, new List<MachineInfo>(), _ => summary, f => f);
+            Assert.False(info["Leaves.fsm"].AtOnce.Default.Finishes);
+            Assert.Equal(new[] { "out" }, info["Leaves.fsm"].AtOnce.Default.Exits);
             var issues = Validation.Validate(model, info);
             Assert.Equal(new[] { "Completion transitions form a cycle: 'S' -> 'S'. The machine would take them forever, without waiting for an event." }, issues.Select(i => i.Message));
+        }
+
+        [Fact]
+        public void SubmachineSummariesSeeIntoTheSubmachinesOfSubmachinesDownToACycleOfThem()
+        {
+            // Wraps leaves at once only because Leaves does; Twice enters Wraps again from there, forever. Loop uses itself.
+            var files = new Dictionary<string, string>
+            {
+                ["Leaves.fsm"] = "{ \"version\": 1, \"name\": \"Leaves\", \"type\": \"behavioral\", \"points\": [{ \"name\": \"out\", \"type\": \"exitPoint\" }], \"initial\": { \"target\": \"Q\" }, \"elements\": [{ \"name\": \"Q\", \"type\": \"state\", \"transitions\": [{ \"type\": \"external\", \"target\": \"Leaves.out\" }] }] }",
+                ["Wraps.fsm"] = "{ \"version\": 1, \"name\": \"Wraps\", \"type\": \"behavioral\", \"points\": [{ \"name\": \"out\", \"type\": \"exitPoint\" }], \"initial\": { \"target\": \"W\" }, \"elements\": [{ \"name\": \"W\", \"type\": \"state\", \"submachine\": \"Leaves.fsm\", \"points\": [{ \"name\": \"out\", \"type\": \"exitPoint\", \"transitions\": [{ \"type\": \"external\", \"target\": \"Wraps.out\" }] }] }] }",
+                ["Twice.fsm"] = "{ \"version\": 1, \"name\": \"Twice\", \"type\": \"behavioral\", \"initial\": { \"target\": \"S\" }, \"elements\": [{ \"name\": \"S\", \"type\": \"state\", \"submachine\": \"Wraps.fsm\", \"points\": [{ \"name\": \"out\", \"type\": \"exitPoint\", \"transitions\": [{ \"type\": \"external\", \"target\": \"S\" }] }] }] }",
+                ["Loop.fsm"] = "{ \"version\": 1, \"name\": \"Loop\", \"type\": \"behavioral\", \"initial\": { \"target\": \"L\" }, \"elements\": [{ \"name\": \"L\", \"type\": \"state\", \"submachine\": \"Loop.fsm\" }] }",
+            };
+            SubmachineResolver.FoundMachine Find(string from, string href) =>
+                files.TryGetValue(href, out var text) ? new SubmachineResolver.FoundMachine(href, href, MachineSummary.TryRead(text)) : null;
+            var twice = Load.LoadModel(files["Twice.fsm"]);
+            var info = SubmachineResolver.Summaries("Twice.fsm", twice, Find);
+            Assert.Equal(new[] { "out" }, info["Wraps.fsm"].AtOnce.Default.Exits);
+            Assert.Equal(new[] { "Completion transitions form a cycle: 'S' -> 'S'. The machine would take them forever, without waiting for an event." }, Validation.Validate(twice, info).Select(i => i.Message));
+            // Its own submachine: not seen into again.
+            var loop = SubmachineResolver.Summaries("Loop.fsm", Load.LoadModel(files["Loop.fsm"]), Find);
+            Assert.True(loop["Loop.fsm"].Found);
+            Assert.Empty(loop["Loop.fsm"].AtOnce.Default.Exits);
         }
     }
 }
