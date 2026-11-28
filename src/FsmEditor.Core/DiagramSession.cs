@@ -526,7 +526,7 @@ namespace FsmEditor.Core
             return s != null && ((s.Type == VertexType.State && s.Regions.Count > 0) || s.Type == VertexType.EntryPoint) && g != null && Index.IsInside(g, container);
         }
 
-        private const string ElseOnly = "[else] is only allowed on transitions leaving a choice or junction.";
+        private const string ElseOnly = "[else] is only allowed on the branches of a choice, junction, exit point or exit reference.";
 
         private static string Or(string a, string b) => a.Length > 0 ? a : b;
 
@@ -536,11 +536,12 @@ namespace FsmEditor.Core
         /// <summary>Every region: the machine's and its states'.</summary>
         public IEnumerable<Region> AllRegions() => Model.Regions.Concat(Model.Vertices.SelectMany(v => v.Regions));
 
-        /// <summary>Does another branch of choice or junction <paramref name="s"/> than <paramref name="t"/> have [else] (its guard, or in a protocol machine its precondition)?</summary>
+        /// <summary>Does another branch of <paramref name="s"/> (a choice, junction, exit point or exit reference) than <paramref name="t"/> have [else] (its guard, or in a protocol machine its precondition)?</summary>
         public static bool ElseTaken(FsmModel model, Vertex s, Transition t) =>
             s != null && model.Transitions.Any(x => x != t && x.Source == s.Id && (model.Kind == MachineKind.Protocol ? x.Precondition : x.Guard).Trim() == "else");
 
-        public static string ElseTakenMessage(Vertex s) => $"This {s.Type.Title().ToLowerInvariant()} already has an [else] branch.";
+        public static string ElseTakenMessage(Vertex s) =>
+            $"This {(s.Type == VertexType.ConnectionPointRef ? "exit reference" : s.Type.Title().ToLowerInvariant())} already has an [else] branch.";
 
         /// <summary>The transitions leaving an entry or exit point that break its rule (inside its state; outside it), with the message.</summary>
         private Dictionary<string, string> PointViolations()

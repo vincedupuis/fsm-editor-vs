@@ -1054,7 +1054,7 @@ namespace FsmEditor.Editor
         {
             if (_title == null || Session == null) return;
             var m = Session.Model;
-            _title.Text = (m.Kind == MachineKind.Protocol ? "{protocol} " : "") + (m.Name.Length > 0 ? m.Name : "State machine");
+            _title.Text = Labels.Title(m);
         }
 
         private void UpdateZoomLabel()

@@ -109,6 +109,7 @@ namespace FsmEditor.Core.Tests
         {
             var f = new Fixture(Protocol);
             Assert.Equal("Door", f.M.Context);
+            Assert.Equal(f.M.Name + " «protocol»", Labels.Title(f.M));
             Assert.False(Tools.Allowed(f.M, "shallowHistory"));
             Assert.False(Tools.Allowed(f.M, "deepHistory"));
             Assert.True(Tools.Allowed(f.M, "choice"));
@@ -125,6 +126,27 @@ namespace FsmEditor.Core.Tests
             // A new machine of either kind.
             Assert.Contains("\"type\": \"protocol\"", TestFiles.Write(FsmModel.CreateDefault("Door", MachineKind.Protocol)).Model);
             Assert.Contains("\"type\": \"behavioral\"", TestFiles.Write(FsmModel.CreateDefault("Door")).Model);
+        }
+
+        private const string ExitBranches = @"{ ""version"": 1, ""name"": ""M"", ""type"": ""behavioral"", ""initial"": { ""target"": ""S"" }, ""elements"": [
+    { ""name"": ""S"", ""type"": ""state"", ""initial"": { ""target"": ""A"" },
+      ""points"": [ { ""name"": ""out"", ""type"": ""exitPoint"", ""transitions"": [
+        { ""type"": ""external"", ""guard"": ""ok()"", ""target"": ""B"" },
+        { ""type"": ""external"", ""target"": ""C"" } ] } ],
+      ""elements"": [ { ""name"": ""A"", ""type"": ""state"", ""transitions"": [ { ""type"": ""external"", ""trigger"": ""go"", ""target"": ""S.out"" } ] } ] },
+    { ""name"": ""B"", ""type"": ""state"" },
+    { ""name"": ""C"", ""type"": ""state"" }
+  ] }";
+
+        [Fact]
+        public void TakesElseOnTheBranchesOfAnExitPoint()
+        {
+            var f = new Fixture(ExitBranches);
+            Assert.Equal("M", Labels.Title(f.M));
+            var branch = f.Leaving(f.Of(VertexType.ExitPoint))[1];
+            Assert.Null(f.S.ApplyLabel(branch, "[else]"));
+            Assert.Equal("else", branch.Guard);
+            Assert.Equal("This exit point already has an [else] branch.", f.S.ApplyLabel(f.Leaving(f.Of(VertexType.ExitPoint))[0], "[else]"));
         }
 
         [Fact]

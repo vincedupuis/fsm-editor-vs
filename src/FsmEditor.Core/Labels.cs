@@ -42,9 +42,13 @@ namespace FsmEditor.Core
 
         private static Vertex Target(FsmModel model, Transition t) => model.Vertices.FirstOrDefault(v => v.Id == t.Target);
 
-        /// <summary>May transitions leaving <paramref name="source"/> use the [else] guard?</summary>
+        /// <summary>The diagram's title: the machine's name, followed by the keyword «protocol» for a protocol state machine (UML 14.4.4.1).</summary>
+        public static string Title(FsmModel m) => (m.Name.Length > 0 ? m.Name : "State machine") + (m.Kind == MachineKind.Protocol ? " «protocol»" : "");
+
+        /// <summary>May transitions leaving <paramref name="source"/> use the [else] guard? They are branches: of a choice, a junction, an exit point or an exit reference.</summary>
         public static bool AllowsElse(Vertex source) =>
-            source != null && (source.Type == VertexType.Choice || source.Type == VertexType.Junction);
+            source != null && (source.Type == VertexType.Choice || source.Type == VertexType.Junction || source.Type == VertexType.ExitPoint
+                || (source.Type == VertexType.ConnectionPointRef && source.PointKind == PointKind.Exit));
 
         // JavaScript's \s spelled out (see JsWhitespace), and \z for its $.
         private const string Ws = JsWhitespace.Class;
