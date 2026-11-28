@@ -480,6 +480,8 @@ namespace FsmEditor.Core
         public List<ConnectionPointInfo> Points { get; set; } = new List<ConnectionPointInfo>();
         /// <summary>It can be started by default (<see cref="FsmModel.HasDefaultEntry"/>).</summary>
         public bool DefaultEntry { get; set; } = true;
+        /// <summary>What entering it leads to at once (<see cref="Validation.AtOnceOf"/>).</summary>
+        public MachineAtOnce AtOnce { get; set; } = new MachineAtOnce();
     }
 
     /// <summary>What is known about a machine referenced by submachine states.</summary>
@@ -491,6 +493,24 @@ namespace FsmEditor.Core
         public List<ConnectionPointInfo> Points { get; set; } = new List<ConnectionPointInfo>();
         /// <summary>It can be started by default (<see cref="FsmModel.HasDefaultEntry"/>).</summary>
         public bool DefaultEntry { get; set; } = true;
+        /// <summary>What entering it leads to at once (<see cref="Validation.AtOnceOf"/>).</summary>
+        public MachineAtOnce AtOnce { get; set; } = new MachineAtOnce();
+    }
+
+    /// <summary>What entering a machine leads to at once, through completion transitions alone, without waiting for an event.</summary>
+    public sealed class AtOnce
+    {
+        /// <summary>It may finish: every top-level region reaches a final state.</summary>
+        public bool Finishes { get; set; }
+        /// <summary>The names of its exit points it may leave through.</summary>
+        public List<string> Exits { get; set; } = new List<string>();
+    }
+
+    /// <summary><see cref="AtOnce"/> for a machine entered by default, and through each of its entry points (by name).</summary>
+    public sealed class MachineAtOnce
+    {
+        public AtOnce Default { get; set; } = new AtOnce();
+        public Dictionary<string, AtOnce> Points { get; set; } = new Dictionary<string, AtOnce>();
     }
 
     /// <summary>Tree navigation over the flat model.</summary>

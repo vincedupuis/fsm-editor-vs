@@ -36,6 +36,7 @@ namespace FsmEditor.Core
                     ("found", kv.Value.Found ? "true" : "false"),
                     ("name", Common.Str(kv.Value.Name ?? "")),
                     ("defaultEntry", kv.Value.DefaultEntry ? "true" : "false"),
+                    ("atOnce", AtOnceJson(kv.Value.AtOnce)),
                     ("points", "[" + string.Join(",", kv.Value.Points.Select(p => Common.Args(
                         ("id", Common.Str(p.Id)), ("name", Common.Str(p.Name)), ("kind", Common.Str(p.Kind == PointKind.Exit ? "exit" : "entry"))))) + "]"))));
             var r = (List<object>)Common.Call("validate", Common.Args(("model", ModelJson.Write(model)), ("submachines", "{" + subs + "}")));
@@ -43,6 +44,29 @@ namespace FsmEditor.Core
                 ModelJson.Str(i, "id"),
                 ModelJson.Str(i, "severity") == "error" ? Severity.Error : ModelJson.Str(i, "severity") == "warning" ? Severity.Warning : Severity.Info,
                 ModelJson.Str(i, "message"))).ToList();
+        }
+
+        /// <summary>
+        /// What entering <paramref name="model"/> leads to at once: whether it may finish, and through which exit points
+        /// it may leave, without waiting for an event (by default, and through each entry point).
+        /// </summary>
+        public static MachineAtOnce AtOnceOf(FsmModel model)
+        {
+            var r = (Dictionary<string, object>)Common.Call("atOnce", Common.Args(("model", ModelJson.Write(model))));
+            AtOnce One(object o)
+            {
+                var d = o as Dictionary<string, object>;
+                return new AtOnce { Finishes = d != null && d.TryGetValue("finishes", out var f) && f is bool b && b, Exits = ModelJson.Strings(d, "exits") };
+            }
+            var points = r.TryGetValue("points", out var p) && p is Dictionary<string, object> ps ? ps : new Dictionary<string, object>();
+            return new MachineAtOnce { Default = One(r.TryGetValue("default", out var d0) ? d0 : null), Points = points.ToDictionary(kv => kv.Key, kv => One(kv.Value)) };
+        }
+
+        private static string AtOnceJson(MachineAtOnce a)
+        {
+            a = a ?? new MachineAtOnce();
+            string One(AtOnce x) => Common.Args(("finishes", x.Finishes ? "true" : "false"), ("exits", "[" + string.Join(",", x.Exits.Select(Common.Str)) + "]"));
+            return Common.Args(("default", One(a.Default)), ("points", "{" + string.Join(",", a.Points.Select(kv => ClipboardJson.Quote(kv.Key) + ":" + One(kv.Value))) + "}"));
         }
     }
 }

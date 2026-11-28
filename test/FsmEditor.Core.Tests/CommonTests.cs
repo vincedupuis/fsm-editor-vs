@@ -98,5 +98,20 @@ namespace FsmEditor.Core.Tests
             Common.EnsureStarted();
             Assert.True(Expressions.CheckGuard("a()", false).Ok);
         }
+
+        [Fact]
+        public void SubmachineSummariesTellWhatEnteringThemLeadsToAtOnce()
+        {
+            // Leaves leaves at once through its exit point; Again enters it again from there, forever.
+            const string leaves = "{ \"version\": 1, \"name\": \"Leaves\", \"type\": \"behavioral\", \"points\": [{ \"name\": \"out\", \"type\": \"exitPoint\" }], \"initial\": { \"target\": \"Q\" }, \"elements\": [{ \"name\": \"Q\", \"type\": \"state\", \"transitions\": [{ \"type\": \"external\", \"target\": \"Leaves.out\" }] }] }";
+            const string again = "{ \"version\": 1, \"name\": \"Again\", \"type\": \"behavioral\", \"initial\": { \"target\": \"S\" }, \"elements\": [{ \"name\": \"S\", \"type\": \"state\", \"submachine\": \"Leaves.fsm\", \"points\": [{ \"name\": \"out\", \"type\": \"exitPoint\", \"transitions\": [{ \"type\": \"external\", \"target\": \"S\" }] }] }] }";
+            var summary = MachineSummary.TryRead(leaves);
+            Assert.False(summary.AtOnce.Default.Finishes);
+            Assert.Equal(new[] { "out" }, summary.AtOnce.Default.Exits);
+            var model = Load.LoadModel(again);
+            var info = SubmachineResolver.Resolve("/m/Again.fsm", model, new List<MachineInfo>(), _ => summary, f => f);
+            var issues = Validation.Validate(model, info);
+            Assert.Equal(new[] { "Completion transitions form a cycle: 'S' -> 'S'. The machine would take them forever, without waiting for an event." }, issues.Select(i => i.Message));
+        }
     }
 }
