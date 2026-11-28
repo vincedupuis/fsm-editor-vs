@@ -11,8 +11,10 @@ namespace FsmEditor.Core
     {
         public string Name { get; set; } = "";
         public List<ConnectionPointInfo> Points { get; set; } = new List<ConnectionPointInfo>();
+        /// <summary>It can be started by default (<see cref="FsmModel.HasDefaultEntry"/>).</summary>
+        public bool DefaultEntry { get; set; } = true;
 
-        public static MachineSummary Of(FsmModel m) => new MachineSummary { Name = m.Name, Points = m.MachineConnectionPoints() };
+        public static MachineSummary Of(FsmModel m) => new MachineSummary { Name = m.Name, Points = m.MachineConnectionPoints(), DefaultEntry = m.HasDefaultEntry() };
 
         /// <summary>
         /// The summary of a file's text, or null when it isn't a readable state machine. An old file's (XMI) are its
@@ -184,7 +186,7 @@ namespace FsmEditor.Core
                 if (string.Equals(Path.GetFullPath(file), Path.GetFullPath(documentFile), StringComparison.OrdinalIgnoreCase)) continue;
                 var s = summaryOf(file);
                 if (s == null) continue;
-                output.Add(new MachineInfo { Href = Hrefs.For(documentFile, file), Name = s.Name, File = display(file), Points = s.Points });
+                output.Add(new MachineInfo { Href = Hrefs.For(documentFile, file), Name = s.Name, File = display(file), Points = s.Points, DefaultEntry = s.DefaultEntry });
             }
             return output.OrderBy(m => m.Name, StringComparer.CurrentCulture).ToList();
         }
@@ -198,7 +200,7 @@ namespace FsmEditor.Core
                 var known = machines.FirstOrDefault(m => m.Href == href);
                 if (known != null)
                 {
-                    info[href] = new SubmachineInfo { Found = true, Name = known.Name, File = known.File, Points = known.Points };
+                    info[href] = new SubmachineInfo { Found = true, Name = known.Name, File = known.File, Points = known.Points, DefaultEntry = known.DefaultEntry };
                     continue;
                 }
                 // Outside the workspace, or written with a different relative path.
@@ -215,7 +217,7 @@ namespace FsmEditor.Core
                 }
                 var s = summaryOf(file);
                 info[href] = s != null
-                    ? new SubmachineInfo { Found = true, Name = s.Name, File = display(file), Points = s.Points }
+                    ? new SubmachineInfo { Found = true, Name = s.Name, File = display(file), Points = s.Points, DefaultEntry = s.DefaultEntry }
                     : new SubmachineInfo { Found = false };
             }
             return info;

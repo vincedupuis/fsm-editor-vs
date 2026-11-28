@@ -119,21 +119,29 @@ text{font-family:-apple-system,""Segoe UI"",Helvetica,Arial,sans-serif;fill:#1f1
                     sb.Append($"<rect class=\"shape\" x=\"{F(x)}\" y=\"{F(y)}\" width=\"{F(w)}\" height=\"{F(h)}\" rx=\"10\"{st}/>");
                     var title = Format.Shown(v.Name) + (v.Submachine.Length > 0 ? " : " + session.MachineLabel(v.Submachine) : "");
                     var centered = regions.Count == 0 && lines.Count == 0;
+                    var inv = Geometry.InvariantInside(model, v);
+                    var invText = inv ? $"[{v.Invariant}]" : "";
+                    var invColor = ElementColors.Item(v.Color, v.ItemColors, "invariant");
+                    // Centered, the name (and its stereotype) move up to make room for the invariant under it.
+                    var up = centered && inv ? 6 : 0;
                     var ty = y + 16;
                     var stereo = v.Stereotype.Length > 0;
                     if (stereo)
                     {
-                        sb.Append(Text(cx, y + (centered ? h / 2 - 4 : 13), "stereo", $"«{v.Stereotype}»", "middle", c));
+                        sb.Append(Text(cx, y + (centered ? h / 2 - 4 - up : 13), "stereo", $"«{v.Stereotype}»", "middle", c));
                         ty += 12;
                     }
                     if (centered)
                     {
-                        sb.Append(Text(cx, y + h / 2 + (stereo ? 10 : 4), "name", title, "middle", c));
+                        var ny = y + h / 2 + (stereo ? 10 : 4) - up;
+                        sb.Append(Text(cx, ny, "name", title, "middle", c));
+                        if (inv) sb.Append(Text(cx, ny + 12, "invariant", invText, "middle", invColor));
                     }
                     else
                     {
                         sb.Append(Text(cx, ty, "name", title, "middle", c));
-                        var ly = y + Geometry.NameHeight + (stereo ? 12 : 0);
+                        if (inv) sb.Append(Text(cx, ty + 12, "invariant", invText, "middle", invColor));
+                        var ly = y + Geometry.NameHeight + (stereo ? 12 : 0) + (inv ? 12 : 0);
                         if (lines.Count > 0)
                         {
                             sb.Append($"<line class=\"sep\" x1=\"{F(x)}\" y1=\"{F(ly)}\" x2=\"{F(x + w)}\" y2=\"{F(ly)}\"{sepSt}/>");
@@ -169,7 +177,7 @@ text{font-family:-apple-system,""Segoe UI"",Helvetica,Arial,sans-serif;fill:#1f1
                         sb.Append($"<rect class=\"stroke\" x=\"{F(gx + 13)}\" y=\"{F(gy)}\" width=\"8\" height=\"6\" rx=\"2\"{glyphSt}/>");
                         sb.Append($"<line class=\"stroke\" x1=\"{F(gx + 8)}\" y1=\"{F(gy + 3)}\" x2=\"{F(gx + 13)}\" y2=\"{F(gy + 3)}\"{glyphSt}/>");
                     }
-                    if (v.Invariant.Length > 0) sb.Append(Text(x + 4, y + h + 14, "invariant", $"{{{v.Invariant}}}", "start", ElementColors.Item(v.Color, v.ItemColors, "invariant")));
+                    if (v.Invariant.Length > 0 && !inv) sb.Append(Text(x + 4, y + h + 14, "invariant", $"{{{v.Invariant}}}", "start", invColor));
                     break;
                 }
                 case VertexType.Final:

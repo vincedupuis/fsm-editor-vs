@@ -340,6 +340,11 @@ namespace FsmEditor.Core
             }
         }
 
+        /// <summary>Whether the machine can be started by default: an initial pseudostate in every top-level region that holds states.</summary>
+        public bool HasDefaultEntry() => Regions.All(r =>
+            Vertices.Any(v => v.Parent == r.Id && v.Type == VertexType.Initial)
+            || !Vertices.Any(v => v.Parent == r.Id && (v.Type == VertexType.State || v.Type == VertexType.Final)));
+
         /// <summary>Entry/exit points owned by the state machine itself (placed in a top-level region), by name: the machines using it refer to them by name.</summary>
         public List<ConnectionPointInfo> MachineConnectionPoints()
         {
@@ -473,6 +478,8 @@ namespace FsmEditor.Core
         /// <summary>Path shown to the user (relative to the solution when possible).</summary>
         public string File { get; set; } = "";
         public List<ConnectionPointInfo> Points { get; set; } = new List<ConnectionPointInfo>();
+        /// <summary>It can be started by default (<see cref="FsmModel.HasDefaultEntry"/>).</summary>
+        public bool DefaultEntry { get; set; } = true;
     }
 
     /// <summary>What is known about a machine referenced by submachine states.</summary>
@@ -482,6 +489,8 @@ namespace FsmEditor.Core
         public string Name { get; set; } = "";
         public string File { get; set; } = "";
         public List<ConnectionPointInfo> Points { get; set; } = new List<ConnectionPointInfo>();
+        /// <summary>It can be started by default (<see cref="FsmModel.HasDefaultEntry"/>).</summary>
+        public bool DefaultEntry { get; set; } = true;
     }
 
     /// <summary>Tree navigation over the flat model.</summary>

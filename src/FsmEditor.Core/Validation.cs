@@ -35,6 +35,7 @@ namespace FsmEditor.Core
                 ClipboardJson.Quote(kv.Key) + ":" + Common.Args(
                     ("found", kv.Value.Found ? "true" : "false"),
                     ("name", Common.Str(kv.Value.Name ?? "")),
+                    ("defaultEntry", kv.Value.DefaultEntry ? "true" : "false"),
                     ("points", "[" + string.Join(",", kv.Value.Points.Select(p => Common.Args(
                         ("id", Common.Str(p.Id)), ("name", Common.Str(p.Name)), ("kind", Common.Str(p.Kind == PointKind.Exit ? "exit" : "entry"))))) + "]"))));
             var r = (List<object>)Common.Call("validate", Common.Args(("model", ModelJson.Write(model)), ("submachines", "{" + subs + "}")));

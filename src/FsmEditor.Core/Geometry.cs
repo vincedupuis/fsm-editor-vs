@@ -85,10 +85,16 @@ namespace FsmEditor.Core
             return rows;
         }
 
+        /// <summary>
+        /// Whether a state's invariant is shown under its name, in square brackets (a protocol state's, UML 14.4.4.1);
+        /// another state's is shown below it, in braces.
+        /// </summary>
+        public static bool InvariantInside(FsmModel model, Vertex v) => v.Invariant.Length > 0 && model.Kind == MachineKind.Protocol;
+
         /// <summary>Height of the name compartment plus the internal activities compartment.</summary>
         public static double HeaderHeight(FsmModel model, Vertex v, Func<string, double> measure = null)
         {
-            var h = NameHeight + (v.Stereotype.Length > 0 ? 12 : 0);
+            var h = NameHeight + (v.Stereotype.Length > 0 ? 12 : 0) + (InvariantInside(model, v) ? 12 : 0);
             var n = ActivityRows(model, v, measure).Count;
             if (n > 0) h += n * LineHeight + 6;
             return h;
@@ -371,6 +377,17 @@ namespace FsmEditor.Core
             {
                 start = BorderPoint(s, first ?? g.Center);
                 end = Clip(g, last ?? start);
+                // UML 14.2.4.9: an external transition leaves its source's border before coming back inside; a local
+                // one starts on the border, inside.
+                if (t.Kind != TransitionKind.Local)
+                {
+                    var hook = OutwardHook(s, start, first ?? end);
+                    var hooked = new List<PointD> { start };
+                    hooked.AddRange(hook);
+                    hooked.AddRange(pts);
+                    hooked.Add(pts.Count > 0 ? end : Clip(g, hook[1]));
+                    return hooked;
+                }
             }
             else if (ix.IsInside(s, g.Id))
             {
@@ -386,6 +403,33 @@ namespace FsmEditor.Core
             output.AddRange(pts);
             output.Add(end);
             return output;
+        }
+
+        /// <summary>How far an external transition into its source's inside goes out of the border, and along it.</summary>
+        public const double Hook = 16;
+
+        /// <summary>
+        /// The two corners of an external transition from a composite state <paramref name="s"/> to what it contains:
+        /// out of the border at <paramref name="start"/>, then along it towards <paramref name="next"/> (the next point
+        /// inside), from where it goes back in.
+        /// </summary>
+        public static PointD[] OutwardHook(Vertex s, PointD start, PointD next)
+        {
+            var vertical = start.X == s.X || start.X == s.X + s.W;
+            var ox = vertical ? (start.X == s.X ? -1 : 1) : 0;
+            var oy = vertical ? 0 : (start.Y == s.Y ? -1 : 1);
+            var ax = vertical ? 0 : (next.X >= start.X ? 1 : -1);
+            var ay = vertical ? (next.Y >= start.Y ? 1 : -1) : 0;
+            var a = new PointD(start.X + ox * Hook, start.Y + oy * Hook);
+            return new[] { a, new PointD(a.X + ax * Hook, a.Y + ay * Hook) };
+        }
+
+        /// <summary>The number of points <see cref="Route"/> adds after its start that aren't bend points of the transition (an outward hook's corners).</summary>
+        public static int HookLength(ModelIndex ix, Transition t)
+        {
+            var s = ix.Vertex(t.Source);
+            var g = ix.Vertex(t.Target);
+            return s != null && g != null && s != g && t.Kind != TransitionKind.Local && t.Kind != TransitionKind.Internal && ix.IsInside(g, s.Id) ? 2 : 0;
         }
 
         /// <summary>Point halfway along the polyline, with the direction of the segment it is on.</summary>
@@ -503,7 +547,7 @@ namespace FsmEditor.Core
             foreach (var v in model.Vertices)
             {
                 Add(v.X, v.Y);
-                var caption = v.Invariant.Length > 0 || (Format.Shown(v.Name).Length > 0 && v.Type != VertexType.State);
+                var caption = (v.Invariant.Length > 0 && !InvariantInside(model, v)) || (Format.Shown(v.Name).Length > 0 && v.Type != VertexType.State);
                 Add(v.X + v.W, v.Y + v.H + (caption ? 16 : 0));
             }
             foreach (var t in model.Transitions)

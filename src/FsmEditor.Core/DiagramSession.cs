@@ -523,7 +523,7 @@ namespace FsmEditor.Core
             // The machine's own entry point: everything is inside the machine.
             if (s != null && s.Type == VertexType.EntryPoint && Index.Vertex(s.Parent) == null) return g != null;
             var container = s == null ? null : s.Type == VertexType.EntryPoint ? s.Parent : s.Id;
-            return s != null && ((s.Type == VertexType.State && s.Regions.Count > 0) || s.Type == VertexType.EntryPoint) && g != null && (g == s || Index.IsInside(g, container));
+            return s != null && ((s.Type == VertexType.State && s.Regions.Count > 0) || s.Type == VertexType.EntryPoint) && g != null && Index.IsInside(g, container);
         }
 
         private const string ElseOnly = "[else] is only allowed on transitions leaving a choice or junction.";
@@ -782,7 +782,8 @@ namespace FsmEditor.Core
             if (Geometry.IsLoop(Index, t)) return; // a self-transition loop has no bend points but its corners
             var pts = Geometry.Route(Index, t);
             if (pts == null) return;
-            if (t.Points.Count == 0) t.Points = pts.Skip(1).Take(pts.Count - 2).Select(q => new PointD(Num.Round(q.X), Num.Round(q.Y))).ToList();
+            var hook = Geometry.HookLength(Index, t);
+            if (t.Points.Count == 0) t.Points = pts.Skip(1 + hook).Take(pts.Count - 2 - hook).Select(q => new PointD(Num.Round(q.X), Num.Round(q.Y))).ToList();
             var full = Geometry.Route(Index, t);
             int best = 0;
             var bestD = double.PositiveInfinity;
@@ -795,7 +796,8 @@ namespace FsmEditor.Core
                     best = i;
                 }
             }
-            t.Points.Insert(best, new PointD(Geometry.Snap(p.X), Geometry.Snap(p.Y)));
+            // A segment of the hook (or the one leaving it) puts the new point first.
+            t.Points.Insert(Math.Max(0, best - hook), new PointD(Geometry.Snap(p.X), Geometry.Snap(p.Y)));
             Selection = new HashSet<string> { t.Id };
             Commit();
         }
