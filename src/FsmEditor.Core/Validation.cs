@@ -62,6 +62,7 @@ namespace FsmEditor.Core
                     ("name", Common.Str(kv.Value.Name ?? "")),
                     ("defaultEntry", kv.Value.DefaultEntry ? "true" : "false"),
                     ("atOnce", AtOnceJson(kv.Value.AtOnce)),
+                    ("recursive", kv.Value.Recursive ? "true" : "false"),
                     ("points", "[" + string.Join(",", kv.Value.Points.Select(p => Common.Args(
                         ("id", Common.Str(p.Id)), ("name", Common.Str(p.Name)), ("kind", Common.Str(p.Kind == PointKind.Exit ? "exit" : "entry"))))) + "]")))) + "}";
 

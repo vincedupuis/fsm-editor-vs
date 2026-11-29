@@ -492,6 +492,18 @@ namespace FsmEditor.Core
         public static string NoGuard(FsmModel model) =>
             $"A transition leaving a fork or an entry point, or entering a join, cannot have a {(model.Kind == MachineKind.Protocol ? "precondition" : "guard")}.";
 
+        /// <summary>
+        /// Are <paramref name="a"/> and <paramref name="b"/> in different regions of the innermost state (or the machine)
+        /// containing both, as a fork's targets and a join's sources must be (14.5.6.7)?
+        /// </summary>
+        private bool Orthogonal(Vertex a, Vertex b)
+        {
+            var lca = Index.Ancestors(a).FirstOrDefault(x => Index.IsInside(b, x.Id));
+            var ra = StateRegionOf(a, lca);
+            var rb = StateRegionOf(b, lca);
+            return ra != null && rb != null && ra != rb;
+        }
+
         /// <summary>The region of <paramref name="state"/> (null: the machine's top-level regions) holding <paramref name="v"/>, itself or through the states around it.</summary>
         private string StateRegionOf(Vertex v, Vertex state)
         {
@@ -556,7 +568,9 @@ namespace FsmEditor.Core
                 if (s == null || g == null) continue;
                 var inside = Index.IsInside(g, s.Id);
                 if (p.Type == VertexType.EntryPoint && !inside) out_[t.Id] = $"{Nm(g)} is the target of entry point '{Format.Shown(p.Name)}': it stays inside {Nm(s)}.";
-                if (p.Type == VertexType.ExitPoint && (g == s || inside)) out_[t.Id] = $"{Nm(g)} is the target of exit point '{Format.Shown(p.Name)}': it stays outside {Nm(s)}.";
+                // An exit point may lead back to its own state, or to one of its entry points (14.2.4.9).
+                var back = g == s || (g.Type == VertexType.EntryPoint && g.Parent == s.Id);
+                if (p.Type == VertexType.ExitPoint && inside && !back) out_[t.Id] = $"{Nm(g)} is the target of exit point '{Format.Shown(p.Name)}': it stays outside {Nm(s)}, or is {Nm(s)} itself or one of its entry points.";
             }
             return out_;
         }
@@ -716,21 +730,27 @@ namespace FsmEditor.Core
             if (target.Type == VertexType.Initial) return "An initial pseudostate cannot be the target of a transition.";
             if (source.Type == VertexType.Fork && target.Type != VertexType.State && target.Type != VertexType.Final) return "A transition leaving a fork must target a state.";
             if (target.Type == VertexType.Join && source.Type != VertexType.State) return "A transition entering a join must come from a state.";
-            if (source.Type == VertexType.Fork && Model.Transitions.Any(t => t.Source == source.Id && t != moving && Index.Vertex(t.Target)?.Parent == target.Parent))
+            if (source.Type == VertexType.Fork && Model.Transitions.Any(t => t.Source == source.Id && t != moving && Index.Vertex(t.Target) is Vertex other && !Orthogonal(other, target)))
             {
                 return "The targets of a fork are in different orthogonal regions.";
             }
-            if (target.Type == VertexType.Join && Model.Transitions.Any(t => t.Target == target.Id && t != moving && Index.Vertex(t.Source)?.Parent == source.Parent))
+            if (target.Type == VertexType.Join && Model.Transitions.Any(t => t.Target == target.Id && t != moving && Index.Vertex(t.Source) is Vertex other && !Orthogonal(other, source)))
             {
                 return "The sources of a join are in different orthogonal regions.";
             }
             var sourceState = Index.Vertex(source.Parent);
             if (source.Type == VertexType.ExitPoint && sourceState == null) return "An exit point of the state machine has no outgoing transitions: the submachine state using it continues from its reference.";
             if (source.Type == VertexType.EntryPoint && sourceState != null && !Index.IsInside(target, sourceState.Id)) return "A transition leaving an entry point goes to a vertex inside its state.";
-            if (source.Type == VertexType.ExitPoint && sourceState != null && (target.Id == sourceState.Id || Index.IsInside(target, sourceState.Id))) return "A transition leaving an exit point goes to a vertex outside its state.";
-            if (target.Type == VertexType.ConnectionPointRef && target.PointKind == PointKind.Entry && (source.Id == target.Parent || Index.IsInside(source, target.Parent)))
+            // Back into the same state, as an external self-transition may (14.2.4.9): an exit point to its state or one of
+            // its entry points, and the submachine state or one of its exit references to an entry reference.
+            if (source.Type == VertexType.ExitPoint && sourceState != null && Index.IsInside(target, sourceState.Id) && !(target.Type == VertexType.EntryPoint && target.Parent == sourceState.Id))
             {
-                return "A transition into an entry reference comes from outside its submachine state.";
+                return "A transition leaving an exit point goes to a vertex outside its state, to the state itself or to one of its entry points.";
+            }
+            if (target.Type == VertexType.ConnectionPointRef && target.PointKind == PointKind.Entry && Index.IsInside(source, target.Parent)
+                && !(source.Type == VertexType.ConnectionPointRef && source.PointKind == PointKind.Exit && source.Parent == target.Parent))
+            {
+                return "A transition into an entry reference comes from outside its submachine state, from the state itself or from one of its exit references.";
             }
             if (source.Type == VertexType.EntryPoint)
             {

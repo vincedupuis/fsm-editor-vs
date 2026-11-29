@@ -495,6 +495,8 @@ namespace FsmEditor.Core
         public bool DefaultEntry { get; set; } = true;
         /// <summary>What entering it leads to at once, seeing into its own submachines (<see cref="Validation.AtOnceOf"/>).</summary>
         public MachineAtOnce AtOnce { get; set; } = new MachineAtOnce();
+        /// <summary>It leads back, directly or through other machines, to the machine being validated: it would contain itself.</summary>
+        public bool Recursive { get; set; }
     }
 
     /// <summary>What entering a machine leads to at once, through completion transitions alone, without waiting for an event.</summary>

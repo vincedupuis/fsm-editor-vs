@@ -135,6 +135,9 @@ namespace FsmEditor.Core.Tests
             var loop = SubmachineResolver.Summaries("Loop.fsm", Load.LoadModel(files["Loop.fsm"]), Find);
             Assert.True(loop["Loop.fsm"].Found);
             Assert.Empty(loop["Loop.fsm"].AtOnce.Default.Exits);
+            Assert.True(loop["Loop.fsm"].Recursive);
+            Assert.Equal(new[] { "Submachine state 'L' uses 'Loop.fsm', which uses this machine again (directly or through other machines): a machine can't contain itself." }, Validation.Validate(Load.LoadModel(files["Loop.fsm"]), loop).Select(i => i.Message));
+            Assert.False(info["Wraps.fsm"].Recursive);
         }
     }
 }

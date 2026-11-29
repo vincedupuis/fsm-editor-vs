@@ -228,6 +228,9 @@ namespace FsmEditor.Core.Tests
             Assert.True(f.S.CanConnect(V("C.in"), "X"));
             Assert.False(f.S.CanConnect(V("C.out"), "X"));
             Assert.True(f.S.CanConnect(V("C.out"), "A"));
+            // Back into its own state, or to one of its entry points (14.2.4.9).
+            Assert.True(f.S.CanConnect(V("C.out"), "C"));
+            Assert.True(f.S.CanConnect(V("C.out"), "C.in"));
             Assert.False(f.S.CanStartFrom(V("M.stop")));
             // The [else] branch can't be reversed: A would be its source.
             Assert.False(f.S.CanReverse(f.Leaving(V("ch*"))[0]));

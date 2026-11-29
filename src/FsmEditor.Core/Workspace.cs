@@ -239,13 +239,18 @@ namespace FsmEditor.Core
         /// The summaries of the machines <paramref name="model"/>'s submachine states reference, for
         /// <see cref="Validation.Validate"/>: <paramref name="find"/> gives the machine at a path from the file
         /// <paramref name="key"/> (null: none). Each one's <see cref="SubmachineInfo.AtOnce"/> sees into its own
-        /// submachines, and theirs, down to a machine already on the way (a cycle of submachines, which validation
-        /// reports).
+        /// submachines, and theirs, down to a machine already on the way; one that leads back to a machine on the way is
+        /// <see cref="SubmachineInfo.Recursive"/> (it would contain itself, which validation reports).
         /// </summary>
-        public static Dictionary<string, SubmachineInfo> Summaries(string key, FsmModel model, Func<string, string, FoundMachine> find, IReadOnlyList<string> visiting = null)
+        public static Dictionary<string, SubmachineInfo> Summaries(string key, FsmModel model, Func<string, string, FoundMachine> find) =>
+            Summarize(key, model, find, new[] { key }).Info;
+
+        /// <summary><see cref="Summaries"/>, and the machines of <paramref name="visiting"/> (from the first one down to <paramref name="key"/>) reached again.</summary>
+        private static (Dictionary<string, SubmachineInfo> Info, HashSet<string> Reached) Summarize(string key, FsmModel model, Func<string, string, FoundMachine> find, IReadOnlyList<string> visiting)
         {
-            visiting = visiting ?? new[] { key };
             var info = new Dictionary<string, SubmachineInfo>();
+            var reached = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool OnTheWay(string k) => visiting.Contains(k, StringComparer.OrdinalIgnoreCase);
             foreach (var href in model.Vertices.Where(v => v.Type == VertexType.State && v.Submachine.Length > 0).Select(v => v.Submachine).Distinct())
             {
                 var m = find(key, href);
@@ -254,12 +259,24 @@ namespace FsmEditor.Core
                     info[href] = new SubmachineInfo { Found = false };
                     continue;
                 }
-                var seen = visiting.Contains(m.Key, StringComparer.OrdinalIgnoreCase)
-                    ? new MachineAtOnce()
-                    : Validation.AtOnceOf(m.Summary.Model, Summaries(m.Key, m.Summary.Model, find, visiting.Concat(new[] { m.Key }).ToList()));
-                info[href] = new SubmachineInfo { Found = true, Name = m.Summary.Name, File = m.File, Points = m.Summary.Points, DefaultEntry = m.Summary.DefaultEntry, AtOnce = seen };
+                var seen = new MachineAtOnce();
+                bool recursive;
+                if (OnTheWay(m.Key))
+                {
+                    reached.Add(m.Key);
+                    recursive = true;
+                }
+                else
+                {
+                    var inner = Summarize(m.Key, m.Summary.Model, find, visiting.Concat(new[] { m.Key }).ToList());
+                    seen = Validation.AtOnceOf(m.Summary.Model, inner.Info);
+                    var back = inner.Reached.Where(OnTheWay).ToList();
+                    reached.UnionWith(back);
+                    recursive = back.Count > 0;
+                }
+                info[href] = new SubmachineInfo { Found = true, Name = m.Summary.Name, File = m.File, Points = m.Summary.Points, DefaultEntry = m.Summary.DefaultEntry, AtOnce = seen, Recursive = recursive };
             }
-            return info;
+            return (info, reached);
         }
     }
 }
