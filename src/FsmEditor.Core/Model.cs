@@ -480,6 +480,8 @@ namespace FsmEditor.Core
         public List<ConnectionPointInfo> Points { get; set; } = new List<ConnectionPointInfo>();
         /// <summary>It can be started by default (<see cref="FsmModel.HasDefaultEntry"/>).</summary>
         public bool DefaultEntry { get; set; } = true;
+        /// <summary>The file, as the workspace listed it.</summary>
+        public string Path { get; set; } = "";
     }
 
     /// <summary>What is known about a machine referenced by submachine states.</summary>

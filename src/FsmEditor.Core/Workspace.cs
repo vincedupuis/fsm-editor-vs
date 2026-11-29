@@ -188,7 +188,7 @@ namespace FsmEditor.Core
                 if (string.Equals(Path.GetFullPath(file), Path.GetFullPath(documentFile), StringComparison.OrdinalIgnoreCase)) continue;
                 var s = summaryOf(file);
                 if (s == null) continue;
-                output.Add(new MachineInfo { Href = Hrefs.For(documentFile, file), Name = s.Name, File = display(file), Points = s.Points, DefaultEntry = s.DefaultEntry });
+                output.Add(new MachineInfo { Href = Hrefs.For(documentFile, file), Name = s.Name, File = display(file), Points = s.Points, DefaultEntry = s.DefaultEntry, Path = file });
             }
             return output.OrderBy(m => m.Name, StringComparer.CurrentCulture).ToList();
         }
@@ -200,21 +200,24 @@ namespace FsmEditor.Core
         public static Dictionary<string, SubmachineInfo> Resolve(string documentFile, FsmModel model, IReadOnlyList<MachineInfo> machines, Func<string, MachineSummary> summaryOf, Func<string, string> display) =>
             Summaries(Path.GetFullPath(documentFile), model, (from, href) =>
             {
-                string file;
-                try
+                // A machine of the workspace: read where the workspace listed it.
+                var known = string.Equals(from, Path.GetFullPath(documentFile), StringComparison.OrdinalIgnoreCase) ? machines.FirstOrDefault(m => m.Href == href) : null;
+                var file = known != null && known.Path.Length > 0 ? known.Path : null;
+                if (file == null)
                 {
-                    file = Path.GetFullPath(Hrefs.ResolvePath(from, href));
-                }
-                catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
-                {
-                    // Not a file path (characters a path can't hold): a machine that can't be found.
-                    return null;
+                    // Outside the workspace, or written with a different relative path.
+                    try
+                    {
+                        file = Path.GetFullPath(Hrefs.ResolvePath(from, href));
+                    }
+                    catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
+                    {
+                        // Not a file path (characters a path can't hold): a machine that can't be found.
+                        return null;
+                    }
                 }
                 var s = summaryOf(file);
-                if (s == null) return null;
-                // Outside the workspace, or written with a different relative path: shown by its path.
-                var known = string.Equals(from, Path.GetFullPath(documentFile), StringComparison.OrdinalIgnoreCase) ? machines.FirstOrDefault(m => m.Href == href) : null;
-                return new FoundMachine(file, known?.File ?? display(file), s);
+                return s == null ? null : new FoundMachine(file, known?.File ?? display(file), s);
             });
 
         /// <summary>A machine found at a submachine state's path; <see cref="Key"/> names its file.</summary>
