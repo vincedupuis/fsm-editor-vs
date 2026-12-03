@@ -123,9 +123,6 @@ namespace FsmEditor.Editor
             {
                 case "transition": _editor.Toast("Drag from a source to a target. Esc to cancel."); break;
                 case "region": _editor.Toast("Click a state to add a region to it."); break;
-                case "entryPoint":
-                case "exitPoint": _editor.Toast("Click a state's border, or empty canvas for a connection point of the state machine itself."); break;
-                case "connectionPointRef": _editor.Toast("Click the border of a submachine state."); break;
             }
         }
 
