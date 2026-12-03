@@ -89,7 +89,7 @@ Commands (**Tools › FSM Editor**, and the context menus of `.fsm` files in Sol
 
 ## Files
 
-A machine `Order` is `Order.fsm`, the model, and `Order.fsm.layout` beside it, the drawing. Both are JSON, and the diagram edits them together: moving an element changes only the layout file, and undo and save cover both. Renaming `Order.fsm` in Solution Explorer, or in the Folder View of an open folder, takes `Order.fsm.layout` with it. AutoRecover (**Tools › Options › Environment › AutoRecover**) backs up a diagram's unsaved changes, and offers them back when Visual Studio ended without saving them. The model file is meant to be read, reviewed and edited by hand:
+A machine `Order` is `Order.fsm`, the model, and `Order.fsm.layout` beside it, the drawing. Both are JSON, and the diagram edits them together: moving an element changes only the layout file, and undo and save cover both. Renaming `Order.fsm` in Solution Explorer, or in the Folder View of an open folder, takes `Order.fsm.layout` with it. Saving a machine renamed in the diagram (its *Name*) renames its two files after it, and the machines using it as a submachine follow. AutoRecover (**Tools › Options › Environment › AutoRecover**) backs up a diagram's unsaved changes, and offers them back when Visual Studio ended without saving them. The model file is meant to be read, reviewed and edited by hand:
 
 ```json
 {

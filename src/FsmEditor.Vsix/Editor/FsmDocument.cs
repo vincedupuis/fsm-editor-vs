@@ -429,6 +429,16 @@ namespace FsmEditor.Editor
             return true;
         }
 
+        private void FollowNameLater()
+        {
+            var jtf = FsmEditorPackage.Instance?.JoinableTaskFactory ?? ThreadHelper.JoinableTaskFactory;
+            jtf.RunAsync(async () =>
+            {
+                await jtf.SwitchToMainThreadAsync(alwaysYield: true);
+                NameRenames.FollowName(this);
+            }).FileAndForget("FsmEditor/NameRenames");
+        }
+
         // ---------------------------------------------------------------- IVsPersistDocData2
 
         public int GetGuidEditorType(out Guid pClassID)
@@ -476,6 +486,8 @@ namespace FsmEditor.Editor
                 {
                     if (!Save()) pfSaveCanceled = 1;
                     pbstrMkDocumentNew = Path;
+                    // Once the shell has taken the save: the files take the machine's name.
+                    if (pfSaveCanceled == 0) FollowNameLater();
                     return VSConstants.S_OK;
                 }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)

@@ -277,6 +277,30 @@ namespace FsmEditor.IntegrationTests
         }
 
         [VsFact]
+        [Trait("Scenario", "files-follow-name")]
+        public void TheFilesFollowTheMachinesName()
+        {
+            CopyMachine("Payment.fsm", "Pay.fsm");
+            CopyMachine("Order.fsm", "Shop.fsm", t => t.Replace("\"submachine\": \"Payment.fsm\"", "\"submachine\": \"Pay.fsm\""));
+            OpenDiagramOf("Pay.fsm");
+            // Nothing selected: the properties panel shows the machine, its Name field holding Payment.
+            AutomationElement box = null;
+            VisualStudio.Until("the machine's Name field", () => (box = AutomationElement.FromHandle(_vs.MainWindow).FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit))
+                .Cast<AutomationElement>().FirstOrDefault(e => e.TryGetCurrentPattern(ValuePattern.Pattern, out var v) && ((ValuePattern)v).Current.Value == "Payment")) != null);
+            var r = box.Current.BoundingRectangle;
+            Input.Click((int)(r.Left + r.Width / 2), (int)(r.Top + r.Height / 2));
+            Input.Ctrl(0x41);
+            Input.Key(0x2E);
+            Input.Type("Checkout");
+            Input.Key(0x0D);
+            VisualStudio.Until("renamed in the diagram", () => !_vs.Do(d => d.ActiveDocument.Saved));
+            _vs.Do(d => d.ActiveDocument.Save());
+            VisualStudio.Until("the files renamed", () => File.Exists(_vs.PathOf("Checkout.fsm")) && File.Exists(_vs.PathOf("Checkout.fsm.layout")) && !File.Exists(_vs.PathOf("Pay.fsm")) && !File.Exists(_vs.PathOf("Pay.fsm.layout")), TimeSpan.FromSeconds(15));
+            Assert.Contains("\"name\": \"Checkout\"", Read("Checkout.fsm"));
+            VisualStudio.Until("Shop.fsm uses Checkout.fsm", () => Read("Shop.fsm").Contains("\"submachine\": \"Checkout.fsm\""), TimeSpan.FromSeconds(15));
+        }
+
+        [VsFact]
         [Trait("Scenario", "layout-follows-rename")]
         public void TheLayoutFileFollowsARename()
         {

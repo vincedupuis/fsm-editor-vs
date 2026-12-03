@@ -161,6 +161,33 @@ namespace FsmEditor.Core
         public static string ResolvePath(string documentFile, string path) =>
             Path.GetFullPath(JoinFull(Path.GetFullPath(Path.GetDirectoryName(documentFile)), path));
 
+        private static readonly System.Text.RegularExpressions.Regex SubmachinePath =
+            new System.Text.RegularExpressions.Regex(@"(""submachine""\s*:\s*)(""(?:[^""\\]|\\.)*"")");
+
+        /// <summary>
+        /// The text of the model file <paramref name="documentFile"/> with its submachine paths that lead to
+        /// <paramref name="from"/> leading to <paramref name="to"/> instead (full paths), the rest of the text unchanged;
+        /// <paramref name="text"/> itself when none leads there.
+        /// </summary>
+        public static string Retarget(string text, string documentFile, string from, string to) =>
+            SubmachinePath.Replace(text, m =>
+            {
+                string path;
+                try
+                {
+                    path = ClipboardJson.ParseJson(m.Groups[2].Value) as string;
+                }
+                catch (FormatException)
+                {
+                    return m.Value;
+                }
+                return string.IsNullOrEmpty(path) || !SamePath(ResolvePath(documentFile, path), from) ? m.Value : m.Groups[1].Value + ClipboardJson.Quote(For(documentFile, to));
+            });
+
+        /// <summary>Whether two full paths name the same file (without case on Windows).</summary>
+        public static bool SamePath(string a, string b) =>
+            string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
         /// <summary>The file and element id an old file's href points to, relative to <paramref name="documentFile"/>.</summary>
         public static (string File, string Id) Resolve(string documentFile, string href)
         {
