@@ -57,10 +57,14 @@ namespace FsmEditor.IntegrationTests
             File.WriteAllText(path, text);
         }
 
-        /// <summary>A machine of the examples copied under another name (its two files).</summary>
+        /// <summary>
+        /// A machine of the examples copied under another name (its two files), the machine named as its file: saved
+        /// from the diagram, a machine whose name isn't its file's renames the files (here to an existing name: a warning).
+        /// </summary>
         private void CopyMachine(string from, string to, Func<string, string> change = null)
         {
-            Write(to, (change ?? (t => t))(Read(from)));
+            var name = new Regex($"\"name\": \"{Path.GetFileNameWithoutExtension(from)}\"");
+            Write(to, name.Replace((change ?? (t => t))(Read(from)), $"\"name\": \"{Path.GetFileNameWithoutExtension(to)}\"", 1));
             Write(to + ".layout", Read(from + ".layout"));
         }
 
@@ -283,10 +287,10 @@ namespace FsmEditor.IntegrationTests
             CopyMachine("Payment.fsm", "Pay.fsm");
             CopyMachine("Order.fsm", "Shop.fsm", t => t.Replace("\"submachine\": \"Payment.fsm\"", "\"submachine\": \"Pay.fsm\""));
             OpenDiagramOf("Pay.fsm");
-            // Nothing selected: the properties panel shows the machine, its Name field holding Payment.
+            // Nothing selected: the properties panel shows the machine, its Name field holding Pay.
             AutomationElement box = null;
             VisualStudio.Until("the machine's Name field", () => (box = AutomationElement.FromHandle(_vs.MainWindow).FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit))
-                .Cast<AutomationElement>().FirstOrDefault(e => e.TryGetCurrentPattern(ValuePattern.Pattern, out var v) && ((ValuePattern)v).Current.Value == "Payment")) != null);
+                .Cast<AutomationElement>().FirstOrDefault(e => e.TryGetCurrentPattern(ValuePattern.Pattern, out var v) && ((ValuePattern)v).Current.Value == "Pay")) != null);
             var r = box.Current.BoundingRectangle;
             Input.Click((int)(r.Left + r.Width / 2), (int)(r.Top + r.Height / 2));
             Input.Ctrl(0x41);
