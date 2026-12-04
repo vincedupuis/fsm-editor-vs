@@ -21,7 +21,9 @@ namespace FsmEditor.Services
         private const int MaxFiles = 500;
         private static readonly HashSet<string> SkippedFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "bin", "obj", "node_modules", "packages", ".git", ".vs", ".vscode", "dist",
+            "bin", "obj", "node_modules", "packages", "dist",
+            // Tool folders; other hidden folders are searched (as VS Code does).
+            ".git", ".svn", ".hg", ".vs", ".vscode", ".idea", ".gradle",
         };
 
         private readonly ConcurrentDictionary<string, (string Key, MachineSummary Summary)> _summaries =
@@ -115,7 +117,7 @@ namespace FsmEditor.Services
                     foreach (var sub in Directory.EnumerateDirectories(dir))
                     {
                         var name = Path.GetFileName(sub);
-                        if (!SkippedFolders.Contains(name) && !name.StartsWith(".", StringComparison.Ordinal)) pending.Push(sub);
+                        if (!SkippedFolders.Contains(name)) pending.Push(sub);
                     }
                 }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
