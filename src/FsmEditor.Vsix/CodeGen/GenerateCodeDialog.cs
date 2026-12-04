@@ -60,7 +60,7 @@ namespace FsmEditor.CodeGen
             var ok = Dialogs.Button("Generate", isDefault: true);
             var cancel = Dialogs.Button("Cancel", isCancel: true);
             var panel = new StackPanel { Margin = new Thickness(16) };
-            panel.Children.Add(Dialogs.Label("Template (bundled templates, *.jinja files of the solution, or Browse):"));
+            panel.Children.Add(Dialogs.Label("Template (bundled templates, the last one used, or Browse):"));
             panel.Children.Add(list);
             panel.Children.Add(browseTemplate);
             panel.Children.Add(Dialogs.Label("Output folder (generated files are overwritten):"));

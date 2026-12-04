@@ -252,34 +252,16 @@ namespace FsmEditor
             }
         }
 
-        /// <summary>Templates offered for a machine: the bundled ones, then the *.jinja files of the solution.</summary>
-        private static List<TemplateChoice> TemplateChoices(string root)
+        /// <summary>Templates offered for a machine: the bundled ones, then the last one used. The solution isn't searched.</summary>
+        private static List<TemplateChoice> TemplateChoices(string root, string lastTemplate)
         {
             var choices = CodeGenerator.BundledTemplates()
                 .Select(f => new TemplateChoice { Path = f, Name = Path.GetFileNameWithoutExtension(f), Description = "bundled template" })
                 .ToList();
-            var found = new List<string>();
-            var pending = new Stack<string>();
-            pending.Push(root);
-            while (pending.Count > 0 && found.Count < 50)
-            {
-                var dir = pending.Pop();
-                try
-                {
-                    found.AddRange(Directory.EnumerateFiles(dir, "*.jinja").Take(50 - found.Count));
-                    foreach (var sub in Directory.EnumerateDirectories(dir))
-                    {
-                        var name = Path.GetFileName(sub);
-                        if (name != "node_modules" && name != "bin" && name != "obj" && !name.StartsWith(".", StringComparison.Ordinal)) pending.Push(sub);
-                    }
-                }
-                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
-                {
-                    // skip
-                }
-            }
-            choices.AddRange(found.OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
-                .Select(f => new TemplateChoice { Path = f, Name = Path.GetFileNameWithoutExtension(f), Description = FsmWorkspace.Display(root, f) }));
+            // Moved or deleted: Browse finds it.
+            if (!string.IsNullOrEmpty(lastTemplate) && File.Exists(lastTemplate)
+                && !choices.Any(c => string.Equals(c.Path, lastTemplate, StringComparison.OrdinalIgnoreCase)))
+                choices.Add(new TemplateChoice { Path = lastTemplate, Name = Path.GetFileNameWithoutExtension(lastTemplate), Description = FsmWorkspace.Display(root, lastTemplate) });
             return choices;
         }
 
@@ -323,7 +305,7 @@ namespace FsmEditor
             }
             else
             {
-                var chosen = GenerateCodeDialog.Show(Path.GetFileNameWithoutExtension(source), TemplateChoices(root), lastTemplate,
+                var chosen = GenerateCodeDialog.Show(Path.GetFileNameWithoutExtension(source), TemplateChoices(root, lastTemplate), lastTemplate,
                     lastOut.Length > 0 ? lastOut : Path.GetDirectoryName(source));
                 if (chosen == null) return;
                 (template, output) = chosen.Value;
