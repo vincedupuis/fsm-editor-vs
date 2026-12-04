@@ -54,7 +54,8 @@ namespace FsmEditor.Editor
             if (pszMkDocument == null || !pszMkDocument.EndsWith(".fsm.layout", StringComparison.OrdinalIgnoreCase)) return VSConstants.VS_E_UNSUPPORTEDFORMAT;
 
             var model = _services.GetService(typeof(SComponentModel)) as IComponentModel;
-            var adapters = model?.GetService<IVsEditorAdaptersFactoryService>();
+            if (model == null) return VSConstants.E_FAIL;
+            var adapters = model.GetService<IVsEditorAdaptersFactoryService>();
             if (adapters == null) return VSConstants.E_FAIL;
             IVsTextLines lines;
             if (punkDocDataExisting == IntPtr.Zero)
