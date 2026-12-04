@@ -582,7 +582,13 @@ namespace FsmEditor.Editor
             {
                 if (fRemember == 0 || string.Equals(target, Path, StringComparison.OrdinalIgnoreCase))
                 {
-                    if (string.Equals(target, Path, StringComparison.OrdinalIgnoreCase)) return Save() ? VSConstants.S_OK : VSConstants.E_ABORT;
+                    if (string.Equals(target, Path, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (!Save()) return VSConstants.E_ABORT;
+                        // Saved in place (automation's Document.Save comes here): the files take the machine's name.
+                        FollowNameLater();
+                        return VSConstants.S_OK;
+                    }
                     // Save a copy: the document stays as it is.
                     return WriteTo(target, State, out _) ? VSConstants.S_OK : VSConstants.E_ABORT;
                 }

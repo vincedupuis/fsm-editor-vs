@@ -90,9 +90,9 @@ namespace FsmEditor.Services
                     return true;
                 }
             }
-            catch (Exception e) when (e is COMException || e is ArgumentException || e is InvalidOperationException)
+            catch (Exception e) when (e is COMException || e is ArgumentException || e is InvalidOperationException || e is NotImplementedException)
             {
-                // renamed as a file below
+                // renamed as a file below (Miscellaneous Files' items, an open folder's, can't be renamed: NotImplementedException)
             }
             try
             {
