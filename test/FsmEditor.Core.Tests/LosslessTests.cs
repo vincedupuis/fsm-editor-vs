@@ -208,9 +208,9 @@ namespace FsmEditor.Core.Tests
             Assert.Equal(new[] { TransitionKind.Local }, f.S.KindOptions(drawn));
         }
 
-        /// <summary>A (A → ch* on go), ch* ([else] → A), C (its points in and out, X inside), the machine's exit point stop.</summary>
+        /// <summary>A (A → ch* on go), ch* ([else] → A), C (its points in and out, X inside), the machine's points start (→ A) and stop.</summary>
         private const string Points = @"{ ""version"": 1, ""name"": ""M"", ""type"": ""behavioral"",
-  ""points"": [ { ""name"": ""stop"", ""type"": ""exitPoint"" } ],
+  ""points"": [ { ""name"": ""start"", ""type"": ""entryPoint"", ""transitions"": [ { ""type"": ""local"", ""target"": ""A"" } ] }, { ""name"": ""stop"", ""type"": ""exitPoint"" } ],
   ""initial"": { ""target"": ""A"" },
   ""elements"": [
     { ""name"": ""A"", ""type"": ""state"", ""transitions"": [ { ""type"": ""external"", ""trigger"": ""go"", ""target"": ""ch*"" } ] },
@@ -220,7 +220,7 @@ namespace FsmEditor.Core.Tests
   ] }";
 
         [Fact]
-        public void DrawsNoTransitionFromAnEntryPointOutOfItsStateFromAnExitPointIntoItOrFromTheMachinesExitPoint()
+        public void DrawsNoTransitionFromAnEntryPointOutOfItsStateFromAnExitPointIntoItFromTheMachinesExitPointOrIntoItsEntryPoint()
         {
             var f = new Fixture(Points);
             Vertex V(string id) => f.M.Vertices.Single(v => v.Id == id);
@@ -232,6 +232,9 @@ namespace FsmEditor.Core.Tests
             Assert.True(f.S.CanConnect(V("C.out"), "C"));
             Assert.True(f.S.CanConnect(V("C.out"), "C.in"));
             Assert.False(f.S.CanStartFrom(V("M.stop")));
+            // The machine's entry point is entered through a submachine state's reference, never from inside.
+            Assert.False(f.S.CanConnect(V("A"), "M.start"));
+            Assert.False(f.S.CanReverse(f.Leaving(V("M.start"))[0]));
             // The [else] branch can't be reversed: A would be its source.
             Assert.False(f.S.CanReverse(f.Leaving(V("ch*"))[0]));
             // The entry point swapped for an exit point: in and out then both leave C.

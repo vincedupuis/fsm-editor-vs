@@ -740,6 +740,7 @@ namespace FsmEditor.Core
             }
             var sourceState = Index.Vertex(source.Parent);
             if (source.Type == VertexType.ExitPoint && sourceState == null) return "An exit point of the state machine has no outgoing transitions: the submachine state using it continues from its reference.";
+            if (target.Type == VertexType.EntryPoint && Index.Vertex(target.Parent) == null) return "An entry point of the state machine has no incoming transitions: the submachine state using it enters through its reference.";
             if (source.Type == VertexType.EntryPoint && sourceState != null && !Index.IsInside(target, sourceState.Id)) return "A transition leaving an entry point goes to a vertex inside its state.";
             // Back into the same state, as an external self-transition may (14.2.4.9): an exit point to its state or one of
             // its entry points, and the submachine state or one of its exit references to an entry reference.
