@@ -506,11 +506,6 @@ namespace FsmEditor.Editor
             RenderStatus();
         }
 
-        public string ExportSvg() => Session == null ? null : SvgExport.Export(Session);
-
-        /// <summary>The diagram as an image at twice its size, in the SVG export's colors.</summary>
-        public System.Windows.Media.Imaging.BitmapSource ExportPng() => _canvas.ExportImage(2);
-
         // ---------------------------------------------------------------- editing commands
 
         public bool HasSelection => Session != null && Session.Selection.Count > 0;

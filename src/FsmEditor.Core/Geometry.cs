@@ -488,8 +488,34 @@ namespace FsmEditor.Core
             return Dist(p, new PointD(a.X + t * dx, a.Y + t * dy));
         }
 
-        /// <summary>Estimated width of a transition label in the 11px diagram font.</summary>
-        public static double EstimateLabelWidth(string label) => label.Length * 6.6;
+        /// <summary>
+        /// Estimated width of a text in the 11px diagram font, fsm-cli's (<c>estimate_width</c>): 6.6 px a UTF-16 unit,
+        /// two for a wide character, none for a mark.
+        /// </summary>
+        public static double EstimateLabelWidth(string label)
+        {
+            var units = 0;
+            foreach (var c in label) units += IsWide(c) ? 2 : IsMark(c) ? 0 : 1;
+            return units * 6.6;
+        }
+
+        /// <summary>
+        /// A character of no width of its own: a combining accent, a Hebrew or Arabic vowel point, a Devanagari or Thai
+        /// vowel or tone mark, a zero-width space or joiner, a direction mark, a variation selector.
+        /// </summary>
+        static bool IsMark(char c) =>
+            (c >= 0x0300 && c <= 0x036F) || (c >= 0x0483 && c <= 0x0489) || (c >= 0x0591 && c <= 0x05BD) || c == 0x05BF ||
+            (c >= 0x05C1 && c <= 0x05C2) || (c >= 0x05C4 && c <= 0x05C5) || c == 0x05C7 || (c >= 0x0610 && c <= 0x061A) ||
+            (c >= 0x064B && c <= 0x065F) || c == 0x0670 || (c >= 0x06D6 && c <= 0x06DC) || (c >= 0x06DF && c <= 0x06E4) ||
+            (c >= 0x06E7 && c <= 0x06E8) || (c >= 0x06EA && c <= 0x06ED) || (c >= 0x0900 && c <= 0x0902) || c == 0x093A || c == 0x093C ||
+            (c >= 0x0941 && c <= 0x0948) || c == 0x094D || (c >= 0x0951 && c <= 0x0957) || (c >= 0x0962 && c <= 0x0963) || c == 0x0E31 ||
+            (c >= 0x0E34 && c <= 0x0E3A) || (c >= 0x0E47 && c <= 0x0E4E) || (c >= 0x200B && c <= 0x200F) || (c >= 0xFE00 && c <= 0xFE0F);
+
+        /// <summary>A character twice as wide as a Latin letter: Chinese, Japanese and Korean characters, their punctuation, full-width forms.</summary>
+        static bool IsWide(char c) =>
+            (c >= 0x1100 && c <= 0x115F) || (c >= 0x2E80 && c <= 0x303E) || (c >= 0x3041 && c <= 0x33FF) || (c >= 0x3400 && c <= 0x4DBF) ||
+            (c >= 0x4E00 && c <= 0x9FFF) || (c >= 0xA000 && c <= 0xA4CF) || (c >= 0xAC00 && c <= 0xD7A3) || (c >= 0xF900 && c <= 0xFAFF) ||
+            (c >= 0xFE30 && c <= 0xFE4F) || (c >= 0xFF00 && c <= 0xFF60) || (c >= 0xFFE0 && c <= 0xFFE6);
 
         /// <summary>
         /// Splits a comment's text into the lines drawn in its box, wrapping at spaces (or inside words too long
@@ -577,7 +603,6 @@ namespace FsmEditor.Core
                 .Select(o => o.v)
                 .ToList();
 
-        /// <summary>Whether a transition is drawn as a line (internal transitions are listed in the state instead).</summary>
         /// <summary>A transition whose target doesn't exist (a reference that names nothing): drawn as a short arrow ending in a marker.</summary>
         public static bool IsDangling(ModelIndex ix, Transition t) => ix.Vertex(t.Source) != null && ix.Vertex(t.Target) == null && t.Kind != TransitionKind.Internal;
 
@@ -588,7 +613,51 @@ namespace FsmEditor.Core
             return ElementColors.Of(pseudo ? model.Transitions.FirstOrDefault(t => t.Source == v.Id)?.Color : v.Color);
         }
 
+        /// <summary>Whether a transition is drawn as a line (internal transitions are listed in the state instead).</summary>
         public static bool IsDrawn(ModelIndex ix, Transition t) =>
             !(t.Kind == TransitionKind.Internal && t.Source == t.Target && ix.Vertex(t.Source)?.Type == VertexType.State);
+
+        /// <summary>Arrow head at <paramref name="b"/> for a line coming from <paramref name="a"/>.</summary>
+        public static (PointD P1, PointD P2) ArrowHead(PointD a, PointD b)
+        {
+            var ang = Math.Atan2(b.Y - a.Y, b.X - a.X);
+            const double L = 10;
+            const double W = 0.42;
+            return (new PointD(b.X - L * Math.Cos(ang - W), b.Y - L * Math.Sin(ang - W)),
+                    new PointD(b.X - L * Math.Cos(ang + W), b.Y - L * Math.Sin(ang + W)));
+        }
+
+        /// <summary>The area of region <paramref name="id"/> of a composite state, as a box to draw a comment's anchor to, or null (the machine's regions have none).</summary>
+        private static Vertex RegionArea(ModelIndex ix, string id)
+        {
+            if (!ix.RegionOwner.TryGetValue(id ?? "", out var owner) || owner == null) return null;
+            var r = RegionRects(ix.Model, owner).FirstOrDefault(x => x.Id == id);
+            return r == null ? null : new Vertex { Type = VertexType.State, X = r.Rect.X, Y = r.Rect.Y, W = r.Rect.W, H = r.Rect.H };
+        }
+
+        /// <summary>The dashed lines linking a comment to the elements it annotates.</summary>
+        public static IEnumerable<(PointD From, PointD To)> AnchorLines(ModelIndex ix, Vertex comment)
+        {
+            foreach (var a in comment.Anchors)
+            {
+                // An internal transition drawn in its state's compartment: the line goes to the state; a region: to its area.
+                var target = ix.Vertex(a) ?? RegionArea(ix, a) ?? (ix.Transition(a) is Transition it && it.Kind == TransitionKind.Internal && it.Source == it.Target
+                    && ix.Vertex(it.Source) is Vertex s && s.Type == VertexType.State ? s : null);
+                PointD? p = null;
+                if (target != null)
+                {
+                    p = target.Center;
+                }
+                else if (ix.Transition(a) is Transition t)
+                {
+                    var pts = Route(ix, t);
+                    if (pts != null) p = PolylineMid(pts).Point;
+                }
+                if (p == null) continue;
+                var from = Clip(comment, p.Value);
+                var to = target != null ? Clip(target, from) : p.Value;
+                yield return (from, to);
+            }
+        }
     }
 }

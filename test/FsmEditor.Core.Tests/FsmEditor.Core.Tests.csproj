@@ -22,7 +22,7 @@
     <!-- fsm-editor-common's sidecar and its interface's cases, copied into the VSIX project's cli/ by scripts/fetch-common.sh. -->
     <None Include="..\..\src\FsmEditor.Vsix\cli\fsm-editor-common*" LinkBase="cli" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\FsmEditor.Vsix\cli\api-cases\**" LinkBase="api-cases" CopyToOutputDirectory="PreserveNewest" />
-    <!-- The VS Code edition's geometry fixtures and their reference SVGs (its test/unit/fixtures/geometry). -->
+    <!-- fsm-cli's drawings: machines and their reference SVGs (its tests/drawings). -->
     <None Update="geometry\**" CopyToOutputDirectory="PreserveNewest" />
     <!-- The VS Code edition's clipboard fixtures (its test/unit/fixtures/clipboard): the JSON it copies for selections of the geometry fixtures. -->
     <None Update="clipboard\**" CopyToOutputDirectory="PreserveNewest" />

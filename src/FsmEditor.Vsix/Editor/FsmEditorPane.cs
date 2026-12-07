@@ -297,11 +297,10 @@ namespace FsmEditor.Editor
 
         public void ExportSvg() => _package.ExportSvgAsync(this).FileAndForget("FsmEditor/ExportSvg");
 
-        public string RenderSvg() => _control?.ExportSvg();
+        /// <summary>The diagram's model, unsaved changes included, for the exports; null without a diagram.</summary>
+        public FsmModel DiagramModel => _control?.Session?.Model;
 
         public void ExportPng() => _package.ExportPngAsync(this).FileAndForget("FsmEditor/ExportPng");
-
-        public System.Windows.Media.Imaging.BitmapSource RenderPng() => _control?.ExportPng();
 
         /// <summary>
         /// Opens the model file in the text editor. A text editor can't share the diagram's document: the diagram closes

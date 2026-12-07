@@ -147,16 +147,7 @@ namespace FsmEditor.Editor
 
         // ---------------------------------------------------------------- rendering
 
-        /// <summary>While true, rendering draws the diagram for an image: export colors, no selection, problems or drag feedback.</summary>
-        private bool _exporting;
-
-        /// <summary>Device pixels per DIP of the image being exported.</summary>
-        private double _exportScale = 1;
-
-        /// <summary>Largest side of an exported image, in pixels.</summary>
-        public const double MaxImageSide = 16384;
-
-        private Theme T => _exporting ? Theme.Export : Theme.Current;
+        private Theme T => Theme.Current;
 
         /// <summary>
         /// Trace Player colors, as the VS Code edition's chart colors: an instance's (<paramref name="instance"/> &gt;= 0,
@@ -173,8 +164,8 @@ namespace FsmEditor.Editor
 
         private static readonly Color TraceCurrent = Color.FromRgb(0xcc, 0xa7, 0x00);
 
-        /// <summary>The Trace Player's highlights, not in exports.</summary>
-        private TraceView Trace => _exporting ? null : _editor.Trace;
+        /// <summary>The Trace Player's highlights.</summary>
+        private TraceView Trace => _editor.Trace;
 
         /// <summary>A peer, so that UI Automation sees the diagram (a FrameworkElement has none of its own).</summary>
         protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() =>
@@ -203,44 +194,6 @@ namespace FsmEditor.Editor
             foreach (var t in S.Model.Transitions) DrawTransition(dc, t);
         }
 
-        /// <summary>
-        /// The diagram as an image, cropped to its content with a margin like the SVG export and in its colors,
-        /// at <paramref name="scale"/> times its size (less when a side would exceed <see cref="MaxImageSide"/> pixels);
-        /// null without a diagram.
-        /// </summary>
-        public BitmapSource ExportImage(double scale)
-        {
-            if (S == null) return null;
-            S.Reindex();
-            const double pad = 20;
-            var b = Geo.ContentBounds(S.Index, LabelWidth);
-            var w = b.W + pad * 2;
-            var h = b.H + pad * 2;
-            var k = Math.Min(scale, MaxImageSide / Math.Max(w, h));
-            var visual = new DrawingVisual();
-            _exporting = true;
-            _exportScale = k;
-            try
-            {
-                using (var dc = visual.RenderOpen())
-                {
-                    // One pixel more than the image, which rounds its size up.
-                    dc.DrawRectangle(T.BrushOf(T.Background), null, new Rect(0, 0, w + 1, h + 1));
-                    dc.PushTransform(new TranslateTransform(pad - b.X, pad - b.Y));
-                    DrawDiagram(dc);
-                    dc.Pop();
-                }
-            }
-            finally
-            {
-                _exporting = false;
-            }
-            var bitmap = new RenderTargetBitmap(Math.Max(1, (int)Math.Ceiling(w * k)), Math.Max(1, (int)Math.Ceiling(h * k)), 96 * k, 96 * k, PixelFormats.Pbgra32);
-            bitmap.Render(visual);
-            bitmap.Freeze();
-            return bitmap;
-        }
-
         private void DrawGrid(DrawingContext dc)
         {
             var g = Geo.Grid * 2 * Zoom;
@@ -262,7 +215,7 @@ namespace FsmEditor.Editor
 
         private static double Mod(double a, double m) => a % m;
 
-        private double PixelsPerDip => _exporting ? _exportScale : VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        private double PixelsPerDip => VisualTreeHelper.GetDpi(this).PixelsPerDip;
 
         private FormattedText Text(string text, double size, FontWeight weight, FontStyle style, Brush brush) =>
             new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
@@ -296,7 +249,6 @@ namespace FsmEditor.Editor
 
         private IssueLevel IssueOf(string id)
         {
-            if (_exporting) return IssueLevel.None;
             var list = _editor.IssuesFor(id);
             if (list.Any(i => i.Severity == Severity.Error)) return IssueLevel.Error;
             if (list.Any(i => i.Severity == Severity.Warning)) return IssueLevel.Warning;
@@ -307,9 +259,9 @@ namespace FsmEditor.Editor
         {
             var th = T;
             var ix = S.Index;
-            var selected = !_exporting && S.Selection.Contains(v.Id);
+            var selected = S.Selection.Contains(v.Id);
             var issue = IssueOf(v.Id);
-            var dropTarget = !_exporting && _drag != null && _drag.DropState == v.Id;
+            var dropTarget = _drag != null && _drag.DropState == v.Id;
 
             // Outline of the element's own shape: its color (an initial or history pseudostate's is its transition's), then
             // selection, warnings and errors, win in that order.
@@ -346,7 +298,7 @@ namespace FsmEditor.Editor
             }
             // A diagram diff or merge: the element's mark (added, removed, changed; conflict, merged, resolved).
             double[] markDash = null;
-            if (!_exporting && !selected && DiffMarks.Of(_editor.Diff, v.Id) is DiffMarks.Mark mark)
+            if (!selected && DiffMarks.Of(_editor.Diff, v.Id) is DiffMarks.Mark mark)
             {
                 stroke = mark.Color;
                 shapeWidth = mark.VertexWidth;
@@ -432,7 +384,7 @@ namespace FsmEditor.Editor
                                 else dc.DrawLine(dashed, new Point(rr.X, rr.Y), new Point(rr.X + rr.W, rr.Y));
                             }
                             if (Format.Shown(regions[i].Name).Length > 0 && regions.Count > 1) DrawText(dc, rr.X + 6, rr.Y + 12, regions[i].Name, 10, dimText, TextAnchor.Start, style: FontStyles.Italic);
-                            if (!_exporting && _drag != null && _drag.DropRegion == regions[i].Id)
+                            if (_drag != null && _drag.DropRegion == regions[i].Id)
                             {
                                 dc.DrawRectangle(th.BrushOf(th.Accent, 0.08), null, new Rect(rr.X, rr.Y, rr.W, rr.H));
                             }
@@ -565,12 +517,12 @@ namespace FsmEditor.Editor
             var pts = Geo.Route(ix, t);
             if (pts == null) return;
             var th = T;
-            var selected = !_exporting && S.Selection.Contains(t.Id);
+            var selected = S.Selection.Contains(t.Id);
             var issue = IssueOf(t.Id);
             var color = issue == IssueLevel.Error ? th.Mark(th.Error) : issue == IssueLevel.Warning ? th.Mark(th.Warning) : selected ? th.Accent : Theme.ColorOf(t.Color) ?? th.Line;
             var width = selected ? 2 : 1.3;
             double[] markDash = null;
-            if (!_exporting && !selected && issue == IssueLevel.None && DiffMarks.Of(_editor.Diff, t.Id) is DiffMarks.Mark mark)
+            if (!selected && issue == IssueLevel.None && DiffMarks.Of(_editor.Diff, t.Id) is DiffMarks.Mark mark)
             {
                 color = mark.Color;
                 width = mark.TransitionWidth;
@@ -605,7 +557,7 @@ namespace FsmEditor.Editor
             }
             else
             {
-                var (p1, p2) = SvgExport.ArrowHead(pts[pts.Count - 2], b);
+                var (p1, p2) = Geo.ArrowHead(pts[pts.Count - 2], b);
                 var arrow = new StreamGeometry();
                 using (var ctx = arrow.Open())
                 {
@@ -624,7 +576,7 @@ namespace FsmEditor.Editor
                     var text = Theme.ColorOf(ElementColors.Item(t.Color, t.ItemColors, lines[i].Key)) ?? (takenColor is Color taken ? th.TextOf(taken) : (Color?)null) ?? (selected ? th.Accent : th.Foreground);
                     box.Union(DrawText(dc, lp.X, Geo.LabelLineY(lp, i, lines.Count), lines[i].Text, 11, th.BrushOf(text), lp.Anchor, halo: th.Background));
                 }
-                if (!_exporting) _labels.Add((box, t.Id));
+                _labels.Add((box, t.Id));
             }
             if (selected && S.Selection.Count == 1)
             {
@@ -647,7 +599,7 @@ namespace FsmEditor.Editor
         private void DrawAnchors(DrawingContext dc, Vertex comment)
         {
             var pen = T.PenOf(T.Line, 1, 0.7, new[] { 4.0, 3.0 });
-            foreach (var (from, to) in SvgExport.AnchorLines(S.Index, comment)) dc.DrawLine(pen, P(from), P(to));
+            foreach (var (from, to) in Geo.AnchorLines(S.Index, comment)) dc.DrawLine(pen, P(from), P(to));
         }
 
         private void DrawOverlay(DrawingContext dc)

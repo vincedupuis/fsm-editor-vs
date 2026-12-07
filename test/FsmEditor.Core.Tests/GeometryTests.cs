@@ -7,8 +7,8 @@ using Xunit;
 namespace FsmEditor.Core.Tests
 {
     /// <summary>
-    /// Geometry parity with the VS Code edition, the reference: <c>geometry/</c> is a copy of its
-    /// <c>test/unit/fixtures/geometry</c> (machines and the SVG its webview exports for them, text measured with
+    /// Geometry parity with fsm-cli, the reference: <c>geometry/</c> is a copy of its <c>tests/drawings</c>
+    /// (machines and the SVG <c>fsm export</c> draws for them, text measured with
     /// <see cref="Geometry.EstimateLabelWidth"/>). After a geometry change there, copy the folder here and port the
     /// change until this passes.
     /// </summary>
@@ -30,7 +30,22 @@ namespace FsmEditor.Core.Tests
                 var reference = File.ReadAllText(file + ".svg").Replace("\r\n", "\n");
                 if (svg != reference) failed.Add(name);
             }
-            Assert.True(failed.Count == 0, "drawn differently from the VS Code edition: " + string.Join(", ", failed));
+            Assert.True(failed.Count == 0, "drawn differently from fsm-cli's SVG: " + string.Join(", ", failed));
+        }
+
+        /// <summary>The SVG and PNG exports: fsm-cli's drawing of the model, through the sidecar.</summary>
+        [Fact]
+        public void ExportsDrawWhatFsmCliDraws()
+        {
+            foreach (var name in new[] { "MediaPlayer", "Order" })
+            {
+                var file = Path.Combine(Dir, name);
+                var model = Load.LoadModel(File.ReadAllText(file + ".fsm"), File.ReadAllText(file + ".fsm.layout"));
+                Assert.Equal(File.ReadAllText(file + ".svg").Replace("\r\n", "\n"), Images.Svg(model));
+                var png = Images.Png(model);
+                Assert.Equal("PNG", System.Text.Encoding.ASCII.GetString(png, 1, 3));
+            }
+            Assert.Throws<CommonException>(() => Images.Svg(new FsmModel { Transitions = { new Transition { Id = "t", Source = "nowhere", Target = "x" } } }));
         }
     }
 }

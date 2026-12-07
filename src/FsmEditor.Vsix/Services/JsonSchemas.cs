@@ -10,7 +10,7 @@ namespace FsmEditor.Services
 {
     /// <summary>
     /// The JSON editor's schema of a model file (fsm-cli's <c>fsm.schema.json</c>) and of a layout file
-    /// (fsm-editor-common's <c>fsm-layout.schema.json</c>), both bundled in <c>cli\schemas</c>. Compiled only where the
+    /// (fsm-cli's <c>fsm-layout.schema.json</c>), both bundled in <c>cli\schemas</c>. Compiled only where the
     /// build finds Visual Studio's JSON editor (<c>Microsoft.WebTools.Languages.Json</c>, see the project file).
     /// </summary>
     [Export(typeof(IJsonSchemaSelector))]

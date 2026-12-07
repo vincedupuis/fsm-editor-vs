@@ -172,7 +172,7 @@ namespace FsmEditor.IntegrationTests
             Assert.True(_vs.ActiveIsText(), "the layout file opens in the text editor");
             var layout = SchemaOfActiveEditor();
             Assert.True(model.EndsWith("fsm.schema.json", StringComparison.OrdinalIgnoreCase), $"the model file's schema is fsm-cli's fsm.schema.json, not {model}");
-            Assert.True(layout.EndsWith("fsm-layout.schema.json", StringComparison.OrdinalIgnoreCase), $"the layout file's schema is fsm-editor-common's fsm-layout.schema.json, not {layout}");
+            Assert.True(layout.EndsWith("fsm-layout.schema.json", StringComparison.OrdinalIgnoreCase), $"the layout file's schema is fsm-cli's fsm-layout.schema.json, not {layout}");
         }
 
         /// <summary>Replaces a text in the active text editor (unsaved), through its TextDocument.</summary>

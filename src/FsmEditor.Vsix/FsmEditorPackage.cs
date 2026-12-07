@@ -185,51 +185,33 @@ namespace FsmEditor
 
         // ---------------------------------------------------------------- SVG and PNG export
 
-        internal async Task ExportSvgAsync(FsmEditorPane pane)
-        {
-            await JoinableTaskFactory.SwitchToMainThreadAsync();
-            var svg = pane?.RenderSvg();
-            if (svg == null)
-            {
-                await VS.MessageBox.ShowWarningAsync("Export as SVG", "Open a .fsm state machine in the FSM Editor first.");
-                return;
-            }
-            var target = Dialogs.SaveFile("Export as SVG", "SVG image (*.svg)|*.svg", Path.GetDirectoryName(pane.FilePath),
-                Path.GetFileNameWithoutExtension(pane.FilePath) + ".svg");
-            if (target == null) return;
-            try
-            {
-                File.WriteAllText(target, svg, new UTF8Encoding(false));
-                await VS.StatusBar.ShowMessageAsync($"Exported to {Path.GetFileName(target)}.");
-            }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
-            {
-                await VS.MessageBox.ShowErrorAsync("SVG export failed", e.Message);
-            }
-        }
+        internal Task ExportSvgAsync(FsmEditorPane pane) =>
+            ExportAsync(pane, "SVG", m => System.Text.Encoding.UTF8.GetBytes(Images.Svg(m)));
 
-        internal async Task ExportPngAsync(FsmEditorPane pane)
+        internal Task ExportPngAsync(FsmEditorPane pane) => ExportAsync(pane, "PNG", Images.Png);
+
+        /// <summary>The diagram drawn by fsm-cli (<see cref="Images"/>), unsaved changes included, into a file the user chooses.</summary>
+        private async Task ExportAsync(FsmEditorPane pane, string format, Func<FsmModel, byte[]> draw)
         {
             await JoinableTaskFactory.SwitchToMainThreadAsync();
-            var image = pane?.RenderPng();
-            if (image == null)
+            var model = pane?.DiagramModel;
+            if (model == null)
             {
-                await VS.MessageBox.ShowWarningAsync("Export as PNG", "Open a .fsm state machine in the FSM Editor first.");
+                await VS.MessageBox.ShowWarningAsync($"Export as {format}", "Open a .fsm state machine in the FSM Editor first.");
                 return;
             }
-            var target = Dialogs.SaveFile("Export as PNG", "PNG image (*.png)|*.png", Path.GetDirectoryName(pane.FilePath),
-                Path.GetFileNameWithoutExtension(pane.FilePath) + ".png");
+            var ext = format.ToLowerInvariant();
+            var target = Dialogs.SaveFile($"Export as {format}", $"{format} image (*.{ext})|*.{ext}", Path.GetDirectoryName(pane.FilePath),
+                Path.GetFileNameWithoutExtension(pane.FilePath) + "." + ext);
             if (target == null) return;
             try
             {
-                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
-                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
-                using (var stream = File.Create(target)) encoder.Save(stream);
+                File.WriteAllBytes(target, draw(model));
                 await VS.StatusBar.ShowMessageAsync($"Exported to {Path.GetFileName(target)}.");
             }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is CommonException)
             {
-                await VS.MessageBox.ShowErrorAsync("PNG export failed", e.Message);
+                await VS.MessageBox.ShowErrorAsync($"{format} export failed", e.Message);
             }
         }
 

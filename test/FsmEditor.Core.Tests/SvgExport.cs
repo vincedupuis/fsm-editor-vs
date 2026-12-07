@@ -3,11 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 
-namespace FsmEditor.Core
+namespace FsmEditor.Core.Tests
 {
     /// <summary>
-    /// Standalone SVG drawing of a diagram, cropped to its content, in a light
-    /// theme whatever the editor theme. It draws the same shapes as the canvas.
+    /// The canvas's drawing (<see cref="Geometry"/>) as a standalone SVG document, cropped to its content, in a light
+    /// theme: <see cref="GeometryTests"/> compares it with fsm-cli's drawings. The SVG and PNG exports are fsm-cli's
+    /// (<see cref="Images"/>).
     /// </summary>
     public static class SvgExport
     {
@@ -236,16 +237,6 @@ text{font-family:-apple-system,""Segoe UI"",Helvetica,Arial,sans-serif;fill:#1f1
 
         private static string Or(string a, string b) => a.Length > 0 ? a : b;
 
-        /// <summary>Arrow head at <paramref name="b"/> for a line coming from <paramref name="a"/>.</summary>
-        public static (PointD P1, PointD P2) ArrowHead(PointD a, PointD b)
-        {
-            var ang = Math.Atan2(b.Y - a.Y, b.X - a.X);
-            const double L = 10;
-            const double W = 0.42;
-            return (new PointD(b.X - L * Math.Cos(ang - W), b.Y - L * Math.Sin(ang - W)),
-                    new PointD(b.X - L * Math.Cos(ang + W), b.Y - L * Math.Sin(ang + W)));
-        }
-
         private static void TransitionShape(StringBuilder sb, ModelIndex ix, FsmModel model, Transition t)
         {
             if (!Geometry.IsDrawn(ix, t)) return;
@@ -264,7 +255,7 @@ text{font-family:-apple-system,""Segoe UI"",Helvetica,Arial,sans-serif;fill:#1f1
             }
             else
             {
-                var (p1, p2) = ArrowHead(pts[pts.Count - 2], b);
+                var (p1, p2) = Geometry.ArrowHead(pts[pts.Count - 2], b);
                 sb.Append($"<path class=\"arrow\" d=\"M{F1(p1.X)},{F1(p1.Y)} L{F1(b.X)},{F1(b.Y)} L{F1(p2.X)},{F1(p2.Y)}\"{lineSt}/>");
             }
             var lines = Labels.TransitionLabelItems(model, t);
@@ -284,42 +275,9 @@ text{font-family:-apple-system,""Segoe UI"",Helvetica,Arial,sans-serif;fill:#1f1
 
         private static void Anchors(StringBuilder sb, ModelIndex ix, Vertex v)
         {
-            foreach (var (from, to) in AnchorLines(ix, v))
+            foreach (var (from, to) in Geometry.AnchorLines(ix, v))
             {
                 sb.Append($"<line class=\"anchor\" x1=\"{F1(from.X)}\" y1=\"{F1(from.Y)}\" x2=\"{F1(to.X)}\" y2=\"{F1(to.Y)}\"/>");
-            }
-        }
-
-        /// <summary>The dashed lines linking a comment to the elements it annotates.</summary>
-        /// <summary>The area of region <paramref name="id"/> of a composite state, as a box to draw a comment's anchor to, or null (the machine's regions have none).</summary>
-        private static Vertex RegionArea(ModelIndex ix, string id)
-        {
-            if (!ix.RegionOwner.TryGetValue(id ?? "", out var owner) || owner == null) return null;
-            var r = Geometry.RegionRects(ix.Model, owner).FirstOrDefault(x => x.Id == id);
-            return r == null ? null : new Vertex { Type = VertexType.State, X = r.Rect.X, Y = r.Rect.Y, W = r.Rect.W, H = r.Rect.H };
-        }
-
-        public static IEnumerable<(PointD From, PointD To)> AnchorLines(ModelIndex ix, Vertex comment)
-        {
-            foreach (var a in comment.Anchors)
-            {
-                // An internal transition drawn in its state's compartment: the line goes to the state; a region: to its area.
-                var target = ix.Vertex(a) ?? RegionArea(ix, a) ?? (ix.Transition(a) is Transition it && it.Kind == TransitionKind.Internal && it.Source == it.Target
-                    && ix.Vertex(it.Source) is Vertex s && s.Type == VertexType.State ? s : null);
-                PointD? p = null;
-                if (target != null)
-                {
-                    p = target.Center;
-                }
-                else if (ix.Transition(a) is Transition t)
-                {
-                    var pts = Geometry.Route(ix, t);
-                    if (pts != null) p = Geometry.PolylineMid(pts).Point;
-                }
-                if (p == null) continue;
-                var from = Geometry.Clip(comment, p.Value);
-                var to = target != null ? Geometry.Clip(target, from) : p.Value;
-                yield return (from, to);
             }
         }
     }
