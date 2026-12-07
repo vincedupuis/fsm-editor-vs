@@ -64,7 +64,7 @@ Submachine states reuse another state machine file. They're entered and left thr
 
 Text that breaks the rules is refused as you type, and the validator flags problems on the diagram, in the editor's status bar and in the Error List.
 
-See **[docs/UML-CONFORMANCE.md](https://github.com/vincedupuis/fsm-editor-vs/blob/main/docs/UML-CONFORMANCE.md)** for what is supported, different and not supported of UML 2.5.1, and **[docs/REFERENCE.md](https://github.com/vincedupuis/fsm-editor-vs/blob/main/docs/REFERENCE.md)** for the text syntax, submachines, the file format, every validation rule, colors and exports.
+See **[fsm-cli's UML-CONFORMANCE.md](https://github.com/vincedupuis/fsm-cli/blob/main/docs/UML-CONFORMANCE.md)** for what is supported, different and not supported of UML 2.5.1, and **[docs/REFERENCE.md](https://github.com/vincedupuis/fsm-editor-vs/blob/main/docs/REFERENCE.md)** for the text syntax, submachines, the file format, every validation rule, colors and exports.
 
 ## Using the editor
 
