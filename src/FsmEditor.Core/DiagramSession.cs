@@ -535,7 +535,8 @@ namespace FsmEditor.Core
             // The machine's own entry point: everything is inside the machine.
             if (s != null && s.Type == VertexType.EntryPoint && Index.Vertex(s.Parent) == null) return g != null;
             var container = s == null ? null : s.Type == VertexType.EntryPoint ? s.Parent : s.Id;
-            return s != null && ((s.Type == VertexType.State && s.Regions.Count > 0) || s.Type == VertexType.EntryPoint) && g != null && Index.IsInside(g, container);
+            // To the state itself, its border, as UML's figure of local transitions draws it (14.2.4.9).
+            return s != null && ((s.Type == VertexType.State && s.Regions.Count > 0) || s.Type == VertexType.EntryPoint) && g != null && (Index.IsInside(g, container) || g.Id == container);
         }
 
         private const string ElseOnly = "[else] is only allowed on the branches of a choice, junction, exit point or exit reference.";
@@ -741,7 +742,23 @@ namespace FsmEditor.Core
             var sourceState = Index.Vertex(source.Parent);
             if (source.Type == VertexType.ExitPoint && sourceState == null) return "An exit point of the state machine has no outgoing transitions: the submachine state using it continues from its reference.";
             if (target.Type == VertexType.EntryPoint && Index.Vertex(target.Parent) == null) return "An entry point of the state machine has no incoming transitions: the submachine state using it enters through its reference.";
-            if (source.Type == VertexType.EntryPoint && sourceState != null && !Index.IsInside(target, sourceState.Id)) return "A transition leaving an entry point goes to a vertex inside its state.";
+            if (source.Type == VertexType.EntryPoint && sourceState != null && !Index.IsInside(target, sourceState.Id) && target.Id != sourceState.Id) return "A transition leaving an entry point goes to a vertex inside its state, or to the state itself.";
+            // Its state is left through it: from inside, or from the state itself.
+            var targetState = Index.Vertex(target.Parent);
+            if (target.Type == VertexType.ExitPoint && targetState != null && source.Id != targetState.Id && !Index.IsInside(source, targetState.Id))
+            {
+                return "A transition entering an exit point comes from inside its state, or from the state itself.";
+            }
+            if (source.Type == VertexType.EntryPoint && sourceState != null)
+            {
+                // To one of its state's exit points, the state is left at once: that is the entry point's only transition.
+                bool OwnExit(Vertex v) => v != null && v.Type == VertexType.ExitPoint && v.Parent == sourceState.Id;
+                var outs = Model.Transitions.Where(t => t.Source == source.Id && t != moving).ToList();
+                if (outs.Count > 0 && (OwnExit(target) || outs.Any(t => OwnExit(Index.Vertex(t.Target)))))
+                {
+                    return "An entry point leading to an exit point of its state has no other transition.";
+                }
+            }
             // Back into the same state, as an external self-transition may (14.2.4.9): an exit point to its state or one of
             // its entry points, and the submachine state or one of its exit references to an entry reference.
             if (source.Type == VertexType.ExitPoint && sourceState != null && Index.IsInside(target, sourceState.Id) && !(target.Type == VertexType.EntryPoint && target.Parent == sourceState.Id))

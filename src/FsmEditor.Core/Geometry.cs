@@ -256,12 +256,66 @@ namespace FsmEditor.Core
             }
         }
 
-        /// <summary>An external or local self-transition of a state: a loop with three right angles over one of its corners.</summary>
+        /// <summary>
+        /// An external or local self-transition of a state: a loop with three right angles over one of its corners, but a
+        /// composite state's local one, drawn inside it (<see cref="InsideRoute"/>).
+        /// </summary>
         public static bool IsLoop(ModelIndex ix, Transition t)
         {
             if (t.Source != t.Target || t.Kind == TransitionKind.Internal) return false;
             var s = ix.Vertex(t.Source);
-            return s != null && s.Type == VertexType.State;
+            return s != null && s.Type == VertexType.State && !(t.Kind == TransitionKind.Local && s.Regions.Count > 0);
+        }
+
+        /// <summary>
+        /// A transition drawn inside a state along its border, as UML's figure of local transitions draws them (14.2.4.9):
+        /// a composite state's local transition to itself, from one of its entry points to the state itself, or a local
+        /// one from the state to one of its exit points; null for other transitions. Its bend points are its corners;
+        /// without any, it goes in from the border (or the point), along it, and back out: along the bottom edge for the
+        /// state to itself, towards the middle of the point's edge for a point.
+        /// </summary>
+        public static List<PointD> InsideRoute(ModelIndex ix, Transition t, Vertex s, Vertex g)
+        {
+            var local = t.Kind == TransitionKind.Local;
+            var selfLocal = s == g && local && s.Type == VertexType.State && s.Regions.Count > 0;
+            var fromPoint = s.Type == VertexType.EntryPoint && ix.IsBorderVertex(s) && s.Parent == g.Id;
+            var toPoint = local && g.Type == VertexType.ExitPoint && ix.IsBorderVertex(g) && g.Parent == s.Id;
+            if (!selfLocal && !fromPoint && !toPoint) return null;
+            var st = fromPoint ? g : s;
+            var pts = t.Points;
+            if (pts.Count > 0)
+            {
+                var start = fromPoint ? Clip(s, pts[0]) : BorderPoint(st, pts[0]);
+                var end = toPoint ? Clip(g, pts[pts.Count - 1]) : BorderPoint(st, pts[pts.Count - 1]);
+                var route = new List<PointD> { start };
+                route.AddRange(pts);
+                route.Add(end);
+                return route;
+            }
+            var depth = Math.Min(24, Math.Min(st.H / 3, st.W / 3));
+            var p = fromPoint ? s : toPoint ? g : null;
+            if (p == null)
+            {
+                var y = st.Y + st.H;
+                var a = st.X + st.W * 0.3;
+                var b = st.X + st.W * 0.55;
+                return new List<PointD> { new PointD(a, y), new PointD(a, y - depth), new PointD(b, y - depth), new PointD(b, y) };
+            }
+            // The point's edge, the way into the state from it, and the way along it, towards the edge's middle.
+            var on = BorderPoint(st, p.Center);
+            var vertical = on.X == st.X || on.X == st.X + st.W;
+            var nx = vertical ? (on.X == st.X ? 1 : -1) : 0;
+            var ny = vertical ? 0 : (on.Y == st.Y ? 1 : -1);
+            var middle = st.Center;
+            var length = Math.Min(48, (vertical ? st.H : st.W) / 3);
+            var ux = vertical ? 0 : (middle.X >= on.X ? length : -length);
+            var uy = vertical ? (middle.Y >= on.Y ? length : -length) : 0;
+            var inner = new PointD(on.X + nx * depth, on.Y + ny * depth);
+            var along = new PointD(inner.X + ux, inner.Y + uy);
+            var back = new PointD(on.X + ux, on.Y + uy);
+            return fromPoint
+                ? new List<PointD> { Clip(p, inner), inner, along, back }
+                : new List<PointD> { back, along, inner, Clip(p, inner) };
         }
 
         /// <summary>Smallest distance between a state and the far corner of its self-transition loop, and between its ends and that corner of the state.</summary>
@@ -357,6 +411,8 @@ namespace FsmEditor.Core
                 return route;
             }
             if (s == null || g == null) return null;
+            var inside = InsideRoute(ix, t, s, g);
+            if (inside != null) return inside;
             if (IsLoop(ix, t)) return LoopRoute(t, s);
             var pts = t.Points;
             if (s == g && pts.Count == 0)

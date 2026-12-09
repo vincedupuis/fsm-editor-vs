@@ -128,10 +128,10 @@
     compares and merges the machines and generates their code, with fsm-cli's templates and the files' JSON Schemas:
     the windows-x64 and templates/schemas archives of an fsm-editor-common release, copied into cli/ by
     scripts/fetch-common.ps1 or scripts/fetch-common.sh (the release workflow downloads the one pinned by
-    FSM_COMMON_VERSION). The interface's cases (cli/api-cases) are for the Core tests only.
+    FSM_COMMON_VERSION). The interface's cases (cli/api-cases) and fsm-cli's UML conformance (cli/docs) are for the Core tests only.
   -->
   <ItemGroup>
-    <Content Include="cli\**\*" Exclude="cli\api-cases\**;cli\fsm-editor-common;cli\schemas\api.schema.json" IncludeInVSIX="true" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="cli\**\*" Exclude="cli\api-cases\**;cli\docs\**;cli\fsm-editor-common;cli\schemas\api.schema.json" IncludeInVSIX="true" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- The extension can't work without the sidecar: a Release build requires it; Debug builds only warn. -->
   <Target Name="WarnMissingCommon" BeforeTargets="Build" Condition="!Exists('cli\fsm-editor-common.exe') And '$(Configuration)' != 'Release'">

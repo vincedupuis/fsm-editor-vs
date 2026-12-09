@@ -64,7 +64,7 @@ Submachine states reuse another state machine file. They're entered and left thr
 
 Text that breaks the rules is refused as you type, and the validator flags problems on the diagram, in the editor's status bar and in the Error List.
 
-See **[fsm-cli's UML-CONFORMANCE.md](https://github.com/vincedupuis/fsm-cli/blob/main/docs/UML-CONFORMANCE.md)** for what is supported, different and not supported of UML 2.5.1, and **[docs/REFERENCE.md](https://github.com/vincedupuis/fsm-editor-vs/blob/main/docs/REFERENCE.md)** for the text syntax, submachines, the file format, every validation rule, colors and exports.
+See **[docs/UML-CONFORMANCE.md](https://github.com/vincedupuis/fsm-editor-vs/blob/main/docs/UML-CONFORMANCE.md)** for what is supported, different and not supported of UML 2.5.1, and **[docs/REFERENCE.md](https://github.com/vincedupuis/fsm-editor-vs/blob/main/docs/REFERENCE.md)** for the text syntax, submachines, the file format, every validation rule, colors and exports.
 
 ## Using the editor
 
@@ -160,4 +160,4 @@ On macOS or Linux, `dotnet build` compiles every project (the VSIX packaging ste
 - `test/FsmEditor.Core.Tests/`: tests, which run fsm-editor-common's sidecar (`FSM_EDITOR_COMMON`, else the one `scripts/fetch-common.*` copied) and replay its interface's cases
 - `scripts/fetch-common.*`: copies fsm-editor-common's sidecar, fsm-cli's templates, the schemas and the interface's cases into `src/FsmEditor.Vsix/cli`
 - `vs-publish.json`: the Marketplace listing; `images/`: the README's screenshots
-- `docs/`: UML conformance and code generation
+- `docs/`: the reference (`REFERENCE.md`), code generation (`CODEGEN.md`), and a copy of fsm-cli's UML conformance (`UML-CONFORMANCE.md`, `conformance/`)

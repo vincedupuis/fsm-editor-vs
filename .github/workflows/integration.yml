@@ -47,7 +47,7 @@ jobs:
           Expand-Archive -Force "$tmp\$name.zip" -DestinationPath $tmp
           New-Item -ItemType Directory -Force src\FsmEditor.Vsix\cli | Out-Null
           Copy-Item -Recurse -Force "$tmp\$name\*" src\FsmEditor.Vsix\cli
-          foreach ($part in 'templates', 'schemas', 'api-cases') {
+          foreach ($part in 'templates', 'schemas', 'api-cases', 'docs') {
             Invoke-WebRequest "$base/fsm-editor-common-$part-$v.tar.gz" -OutFile "$tmp\$part.tar.gz"
             tar xzf "$tmp\$part.tar.gz" -C src\FsmEditor.Vsix\cli
           }

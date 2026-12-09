@@ -51,7 +51,7 @@ jobs:
           New-Item -ItemType Directory -Force src\FsmEditor.Vsix\cli | Out-Null
           Copy-Item -Recurse -Force "$env:RUNNER_TEMP\$name\*" src\FsmEditor.Vsix\cli
           # The templates and schemas (installed with the extension) and the interface's cases (for the tests only).
-          foreach ($part in 'templates', 'schemas', 'api-cases') {
+          foreach ($part in 'templates', 'schemas', 'api-cases', 'docs') {
             tar xzf "$env:RUNNER_TEMP\fsm-editor-common-$part-$v.tar.gz" -C src\FsmEditor.Vsix\cli
           }
           Get-ChildItem -Recurse src\FsmEditor.Vsix\cli -Depth 1 | Select-Object FullName

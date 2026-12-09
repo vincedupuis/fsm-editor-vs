@@ -31,7 +31,7 @@ jobs:
           Expand-Archive "$env:RUNNER_TEMP\$name.zip" -DestinationPath $env:RUNNER_TEMP
           New-Item -ItemType Directory -Force src\FsmEditor.Vsix\cli | Out-Null
           Copy-Item -Recurse -Force "$env:RUNNER_TEMP\$name\*" src\FsmEditor.Vsix\cli
-          foreach ($part in 'templates', 'schemas', 'api-cases') {
+          foreach ($part in 'templates', 'schemas', 'api-cases', 'docs') {
             tar xzf "$env:RUNNER_TEMP\fsm-editor-common-$part-$v.tar.gz" -C src\FsmEditor.Vsix\cli
           }
 

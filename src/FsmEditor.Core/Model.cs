@@ -283,9 +283,11 @@ namespace FsmEditor.Core
             }
             NormalizeGroups();
             var types = new Dictionary<string, VertexType>();
+            var composite = new HashSet<string>();
             foreach (var v in Vertices)
             {
                 if (v.Id != null) types[v.Id] = v.Type;
+                if (v.Id != null && v.Regions != null && v.Regions.Count > 0) composite.Add(v.Id);
             }
             foreach (var t in Transitions)
             {
@@ -297,7 +299,9 @@ namespace FsmEditor.Core
                 t.Postcondition = t.Postcondition ?? "";
                 // A state's self-transition is a loop whose bend points are its three corners, or only its
                 // far corner: other numbers of free bend points, from older versions, go back to the default loop.
-                if (t.Source == t.Target && t.Kind != TransitionKind.Internal && t.Source != null
+                // A composite state's local one is drawn inside it, along its border, with any bend points.
+                var inside = t.Kind == TransitionKind.Local && t.Source != null && composite.Contains(t.Source);
+                if (t.Source == t.Target && t.Kind != TransitionKind.Internal && t.Source != null && !inside
                     && types.TryGetValue(t.Source, out var type) && type == VertexType.State && (t.Points.Count == 2 || t.Points.Count > 3))
                 {
                     t.Points.Clear();
