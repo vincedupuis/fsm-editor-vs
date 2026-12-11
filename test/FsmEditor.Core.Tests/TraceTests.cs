@@ -43,7 +43,7 @@ namespace FsmEditor.Core.Tests
         /// <summary>The model of the tracing tests: S, a junction leading to a choice, X and Y.</summary>
         private static FsmModel Traced()
         {
-            var m = new FsmModel { Name = "Traced", Regions = { new Region { Id = "r_root" } } };
+            var m = new ModelBuilder("Traced").Model;
             void V(string id, VertexType type, string name = null) => m.Vertices.Add(new Vertex { Id = id, Type = type, Name = name ?? id, Parent = "r_root", W = 10, H = 10 });
             void T(string id, string s, string t, string trigger = null, string guard = "")
             {
@@ -226,7 +226,7 @@ namespace FsmEditor.Core.Tests
         [Fact]
         public void EntersTheEnclosingStatesAndLeavesWhatElseWasActiveInTheRegion()
         {
-            var m = new FsmModel { Name = "Nest", Regions = { new Region { Id = "r_root" } } };
+            var m = new ModelBuilder("Nest").Model;
             void S(string id, string parent, int regions = 0) => m.Vertices.Add(new Vertex
             {
                 Id = id, Name = id, Type = VertexType.State, Parent = parent, W = 10, H = 10,
@@ -405,7 +405,7 @@ namespace FsmEditor.Core.Tests
         public void ReportsASubmachineHrefThatIsNotAPath()
         {
             var dir = TempDir();
-            var gate = new FsmModel { Name = "Gate", Regions = { new Region { Id = "r_root" } } };
+            var gate = new ModelBuilder("Gate").Model;
             gate.Vertices.Add(new Vertex { Id = "s", Type = VertexType.State, Name = "Sub", Parent = "r_root", W = 10, H = 10, Submachine = "a\0b.fsm" });
             var path = Path.Combine(dir, "x.log");
             File.WriteAllText(path, "fsm Gate.Sub enter a A\n");

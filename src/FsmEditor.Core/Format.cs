@@ -129,11 +129,9 @@ namespace FsmEditor.Core
             if (r.TryGetValue("model", out var changed))
             {
                 var m = ModelJson.Read(changed);
-                model.Name = m.Name;
                 model.Kind = m.Kind;
                 model.Context = m.Context;
                 model.Documentation = m.Documentation;
-                model.Regions = m.Regions;
                 model.Vertices = m.Vertices;
                 model.Transitions = m.Transitions;
             }

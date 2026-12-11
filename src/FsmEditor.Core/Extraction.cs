@@ -32,6 +32,7 @@ namespace FsmEditor.Core
     /// connection point references with the same ids take their place on its border. A composite state with several
     /// regions moves whole, as above, since the new machine has one region.</item>
     /// </list>
+    /// The new machine's top state holds what moved, with the machine's points on its border.
     /// A transition crossing the boundary is split at a connection point, keeping its trigger, guard and action on its
     /// source's side: an incoming one goes to an entry point reference on the submachine state, then from the new
     /// machine's entry point to its target; an outgoing one goes to an exit point of the new machine, then from the exit
@@ -103,6 +104,7 @@ namespace FsmEditor.Core
             var roots = ExtractedRoots(m, selected);
             string Label(Vertex v) => v != null && v.Name.Length > 0 ? $"'{v.Name}'" : $"the {(v != null ? v.Type.Key() : "element")}";
 
+            if (roots.Any(v => v.IsTop)) throw new ExtractException("The machine's top state can't be extracted: it is the state machine.");
             if (!roots.Any(v => v.Type != VertexType.Comment)) throw new ExtractException("Select the states and pseudostates to extract.");
             var border = roots.FirstOrDefault(ix.IsBorderVertex);
             if (border != null) throw new ExtractException($"Points on a state's border can't be extracted without their state ({Label(border)}).");
@@ -155,7 +157,7 @@ namespace FsmEditor.Core
 
             // Ids, new ones unique in the model they go to.
             var parentIds = new HashSet<string>(m.Vertices.Select(v => v.Id).Concat(m.Transitions.Select(t => t.Id))
-                .Concat(m.Regions.Select(r => r.Id)).Concat(m.Vertices.SelectMany(v => v.Regions.Select(r => r.Id))));
+                .Concat(m.Vertices.SelectMany(v => v.Regions.Select(r => r.Id))));
             var machineIds = new HashSet<string>();
             foreach (var v in m.Vertices)
             {
@@ -208,13 +210,16 @@ namespace FsmEditor.Core
                 };
             }
 
-            // Layout of the new machine: its contents from (120, 60), entry points on the left, exit points on the right.
+            // The new machine's top state, sized below.
+            var top = new Vertex { Id = Fresh(machineIds, "v"), Type = VertexType.State, Name = name, Regions = new List<Region> { region } };
+
+            // Layout of the new machine: its contents from (120, 60), entry points on the left border, exit points on the right.
             var content = m.Vertices.Where(v => IsIn(v.Id) && !ownPoints.Contains(v.Id)).ToList();
             var contentBox = content.Count > 0 ? UnionBox(content) : new RectD(0, 0, 0, 0);
             var dx = 120 - contentBox.X;
             var dy = 60 - contentBox.Y;
 
-            var machineVertices = new List<Vertex>();
+            var machineVertices = new List<Vertex> { top };
             var machineTransitions = new List<Transition>();
             var parentVertices = new List<Vertex>();
             var parentTransitions = new List<Transition>();
@@ -272,7 +277,7 @@ namespace FsmEditor.Core
                 r.Color = p.Color;
                 parentVertices.Add(r);
                 var point = p.Clone();
-                point.Parent = region.Id;
+                point.Parent = top.Id;
                 point.Name = PointName(p.Name.Length > 0 ? p.Name : kind == PointKind.Entry ? "in" : "out");
                 point.Group = "";
                 (kind == PointKind.Entry ? entries : exits).Add(point);
@@ -318,7 +323,7 @@ namespace FsmEditor.Core
                     }
                     if (!entryRefFor.TryGetValue(t.Target, out var refId))
                     {
-                        var entry = NewPoint(Fresh(machineIds, "v"), VertexType.EntryPoint, PointName("to" + TargetName(ix.Vertex(t.Target))), region.Id);
+                        var entry = NewPoint(Fresh(machineIds, "v"), VertexType.EntryPoint, PointName("to" + TargetName(ix.Vertex(t.Target))), top.Id);
                         entries.Add(entry);
                         // UML: a transition leaving an entry point is local.
                         machineTransitions.Add(Plain(Fresh(machineIds, "t"), entry.Id, t.Target, TransitionKind.Local));
@@ -333,7 +338,7 @@ namespace FsmEditor.Core
                 {
                     if (!exitFor.TryGetValue(t.Target, out var exitId))
                     {
-                        var exit = NewPoint(Fresh(machineIds, "v"), VertexType.ExitPoint, PointName("to" + TargetName(ix.Vertex(t.Target))), region.Id);
+                        var exit = NewPoint(Fresh(machineIds, "v"), VertexType.ExitPoint, PointName("to" + TargetName(ix.Vertex(t.Target))), top.Id);
                         exits.Add(exit);
                         var r = Reference(Fresh(parentIds, "v"), state.Id, exit.Id, PointKind.Exit);
                         exitRefs.Add(r);
@@ -355,8 +360,10 @@ namespace FsmEditor.Core
                 var v = machineVertices.FirstOrDefault(x => x.Id == linked);
                 return v != null ? v.Y + v.H / 2 : 60;
             }
-            PlaceColumn(entries, 40, BesideOf);
-            PlaceColumn(exits, contentRight + 60, BesideOf);
+            top.W = contentRight + 120;
+            PlaceColumn(entries, -Point / 2, BesideOf);
+            PlaceColumn(exits, top.W - Point / 2, BesideOf);
+            top.H = entries.Concat(exits).Select(p => p.Y + p.H + 20).Concat(new[] { 60 + contentBox.H + 40 }).Max();
             machineVertices.AddRange(entries);
             machineVertices.AddRange(exits);
 
@@ -409,9 +416,7 @@ namespace FsmEditor.Core
             parent.Transitions = parentTransitions;
             var machine = new FsmModel
             {
-                Name = name,
                 Kind = m.Kind,
-                Regions = new List<Region> { region },
                 Vertices = machineVertices,
                 Transitions = machineTransitions,
             };

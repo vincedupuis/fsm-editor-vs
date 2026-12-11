@@ -520,7 +520,7 @@ namespace FsmEditor.Editor
         public void SelectAll()
         {
             if (Session == null) return;
-            Session.Selection = new HashSet<string>(Session.Model.Vertices.Select(v => v.Id));
+            Session.Selection = new HashSet<string>(Session.Model.Vertices.Where(v => !v.IsTop).Select(v => v.Id));
             RenderProps();
             _canvas.InvalidateVisual();
             RenderStatus();

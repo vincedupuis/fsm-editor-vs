@@ -118,7 +118,7 @@ text{font-family:-apple-system,""Segoe UI"",Helvetica,Arial,sans-serif;fill:#1f1
                         }
                     }
                     sb.Append($"<rect class=\"shape\" x=\"{F(x)}\" y=\"{F(y)}\" width=\"{F(w)}\" height=\"{F(h)}\" rx=\"10\"{st}/>");
-                    var title = Format.Shown(v.Name) + (v.Submachine.Length > 0 ? " : " + session.MachineLabel(v.Submachine) : "");
+                    var title = Labels.StateTitle(model, v, session.MachineLabel);
                     var centered = regions.Count == 0 && lines.Count == 0;
                     var inv = Geometry.InvariantInside(model, v);
                     var invText = inv ? $"[{v.Invariant}]" : "";

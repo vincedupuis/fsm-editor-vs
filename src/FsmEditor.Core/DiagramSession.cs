@@ -63,7 +63,17 @@ namespace FsmEditor.Core
 
         public void Say(string message) => Message?.Invoke(this, message);
 
-        public string RootRegion => Model.Regions[0].Id;
+        /// <summary>The region of the top state at <paramref name="p"/>, or the one nearest to it: what is added outside of it goes in there, and it grows.</summary>
+        public string TopRegionAt(PointD p)
+        {
+            double Away(RectD r)
+            {
+                var dx = p.X - Math.Max(r.X, Math.Min(r.Right, p.X));
+                var dy = p.Y - Math.Max(r.Y, Math.Min(r.Bottom, p.Y));
+                return Math.Sqrt(dx * dx + dy * dy);
+            }
+            return RectsOf(Model.Top).Aggregate((a, b) => Away(b.Rect) < Away(a.Rect) ? b : a).Id;
+        }
 
         // ---------------------------------------------------------------- names and ids
 
@@ -91,8 +101,8 @@ namespace FsmEditor.Core
             }
         }
 
-        // Names are the elements' identity in the file: unique in the machine (the machine's, the elements', the regions'
-        // of an owner with several), unique on their state for points. A name ending with * is generated (saving gives
+        // Names are the elements' identity in the file: unique in the machine (the elements', its top state's, which is
+        // the machine's, the regions' of a state with several), unique on their state for points. A name ending with * is generated (saving gives
         // one to what has none) and isn't shown.
 
         private static bool IsNamed(VertexType t) =>
@@ -102,7 +112,7 @@ namespace FsmEditor.Core
         /// <summary>The names in use in the machine, but those of <paramref name="except"/> (an element or a region).</summary>
         public HashSet<string> UsedNames(object except)
         {
-            var names = new HashSet<string> { Model.Name };
+            var names = new HashSet<string>();
             void Regions(List<Region> list)
             {
                 if (list.Count < 2) return;
@@ -111,7 +121,6 @@ namespace FsmEditor.Core
                     if (r != except && r.Name.Length > 0) names.Add(r.Name);
                 }
             }
-            Regions(Model.Regions);
             foreach (var v in Model.Vertices)
             {
                 if (v != except && IsNamed(v.Type) && v.Name.Length > 0) names.Add(v.Name);
@@ -121,22 +130,20 @@ namespace FsmEditor.Core
         }
 
         /// <summary>
-        /// The check of a name typed for <paramref name="e"/> (a <see cref="Vertex"/>, a <see cref="Region"/>, or the
-        /// <see cref="FsmModel"/> itself): no spaces, '.' or '*', unique. An empty name gives the element a generated one
-        /// when it is saved (the machine needs a name). The value is the name to set.
+        /// The check of a name typed for <paramref name="e"/> (a <see cref="Vertex"/> or a <see cref="Region"/>): no spaces,
+        /// '.' or '*', unique. An empty name gives the element a generated one when it is saved (the top state, whose name is
+        /// the machine's, needs a name). The value is the name to set.
         /// </summary>
         public Check<string> NameCheck(object e, string value)
         {
             var n = JsWhitespace.Trim(value ?? "");
             if (n.Any(c => c == '.' || c == '*' || JsWhitespace.Contains(c))) return Check<string>.Fail("A name can't contain spaces, '.' or '*'.");
-            if (n.Length == 0) return e == Model ? Check<string>.Fail("The state machine needs a name.") : Check<string>.Success("");
-            var current = e is Vertex cv ? cv.Name : e is Region cr ? cr.Name : Model.Name;
+            if (n.Length == 0) return e == Model.Top ? Check<string>.Fail("The state machine needs a name.") : Check<string>.Success("");
+            var current = e is Vertex cv ? cv.Name : ((Region)e).Name;
             if (n == Format.Shown(current)) return Check<string>.Success(n);
             if (e is Vertex p && (p.Type == VertexType.EntryPoint || p.Type == VertexType.ExitPoint))
             {
-                var owner = Index.Vertex(p.Parent);
-                var mates = Model.Vertices.Where(q => q != p && (q.Type == VertexType.EntryPoint || q.Type == VertexType.ExitPoint)
-                    && (owner != null ? q.Parent == owner.Id : Index.Vertex(q.Parent) == null));
+                var mates = Model.Vertices.Where(q => q != p && (q.Type == VertexType.EntryPoint || q.Type == VertexType.ExitPoint) && q.Parent == p.Parent);
                 var reserved = n == "initial" || n == "history" || n == "deepHistory";
                 if (mates.Any(q => q.Name == n) || reserved)
                 {
@@ -144,7 +151,7 @@ namespace FsmEditor.Core
                 }
                 return Check<string>.Success(n);
             }
-            if (UsedNames(e == Model ? null : e).Contains(n) && !(e == Model && n == Model.Name)) return Check<string>.Fail($"'{n}' is already used in this state machine: names are unique.");
+            if (UsedNames(e).Contains(n)) return Check<string>.Fail($"'{n}' is already used in this state machine: names are unique.");
             return Check<string>.Success(n);
         }
 
@@ -191,8 +198,9 @@ namespace FsmEditor.Core
             v.Id = NewId("v");
             if (v.Type.IsPointType())
             {
-                var s = Geometry.StateAt(Index, p, new HashSet<string>());
-                if (s != null && s.Submachine.Length > 0 && v.Type != VertexType.ConnectionPointRef)
+                // Not on another state: on the top state, a point of the state machine itself.
+                var s = Geometry.StateAt(Index, p, new HashSet<string>()) ?? Model.Top;
+                if (s.Submachine.Length > 0 && v.Type != VertexType.ConnectionPointRef)
                 {
                     // On a submachine state, UML uses a reference to the submachine's own entry/exit point.
                     var kind = v.Type == VertexType.ExitPoint ? PointKind.Exit : PointKind.Entry;
@@ -203,7 +211,7 @@ namespace FsmEditor.Core
                 }
                 if (v.Type == VertexType.ConnectionPointRef)
                 {
-                    if (s == null || s.Submachine.Length == 0)
+                    if (s.Submachine.Length == 0)
                     {
                         Say("Connection point references go on the border of a submachine state.");
                         return null;
@@ -216,31 +224,22 @@ namespace FsmEditor.Core
                         v.PointKind = pick.Kind;
                     }
                 }
-                if (s != null && v.Type != VertexType.ConnectionPointRef && s.Regions.Count == 0)
+                if (v.Type != VertexType.ConnectionPointRef && s.Regions.Count == 0)
                 {
                     Say($"Only composite states have entry and exit points: add a region to '{Or(Format.Shown(s.Name), "the state")}' first.");
                     return null;
                 }
-                if (s != null)
-                {
-                    v.Parent = s.Id;
-                    Geometry.SnapToBorder(v, s, p);
-                }
-                else
-                {
-                    // Not on a state: a connection point of the state machine itself.
-                    v.Parent = RootRegion;
-                    v.Name = UniqueName(v.Type == VertexType.EntryPoint ? "in" : "out");
-                    v.X = Geometry.Snap(p.X) - v.W / 2;
-                    v.Y = Geometry.Snap(p.Y) - v.H / 2;
-                }
+                v.Parent = s.Id;
+                Geometry.SnapToBorder(v, s, p);
+                // The machines using this one name its points.
+                if (s.IsTop) v.Name = UniqueName(v.Type == VertexType.EntryPoint ? "in" : "out");
             }
             else
             {
                 v.X = Geometry.Snap(p.X - v.W / 2);
                 v.Y = Geometry.Snap(p.Y - v.H / 2);
                 var r = Geometry.RegionAt(Index, p, new HashSet<string>());
-                v.Parent = r != null ? r.Id : RootRegion;
+                v.Parent = r != null ? r.Id : TopRegionAt(p);
                 var problem = RegionProblem(new[] { v }, v.Parent);
                 if (problem != null)
                 {
@@ -320,6 +319,7 @@ namespace FsmEditor.Core
 
         public void RemoveRegion(Vertex state, string regionId)
         {
+            if (state.IsTop && state.Regions.Count == 1) return; // always composite
             // Its last region: the state would keep entry or exit points that only composite states have.
             if (state.Regions.Count == 1 && Model.Vertices.Any(p => p.Parent == state.Id && (p.Type == VertexType.EntryPoint || p.Type == VertexType.ExitPoint)))
             {
@@ -373,10 +373,7 @@ namespace FsmEditor.Core
             Model.Transitions = Model.Transitions
                 .Where(t => !transitionIds.Contains(t.Id) && !ids.Contains(t.Source) && !ids.Contains(t.Target))
                 .ToList();
-            var alive = new HashSet<string>(Model.Vertices.Select(v => v.Id).Concat(Model.Transitions.Select(t => t.Id)).Concat(AllRegions().Select(r => r.Id)))
-            {
-                MachineAnchor,
-            };
+            var alive = new HashSet<string>(Model.Vertices.Select(v => v.Id).Concat(Model.Transitions.Select(t => t.Id)).Concat(AllRegions().Select(r => r.Id)));
             // An anchor that named nothing in the file (U+E001/U+E002 and its reference) is kept as it is.
             foreach (var v in Model.Vertices)
             {
@@ -386,14 +383,22 @@ namespace FsmEditor.Core
             Reindex();
         }
 
+        /// <summary>Deletes the selected elements, with what they contain: all but the top state, which is the state machine.</summary>
         public void DeleteSelection()
         {
             if (Selection.Count == 0) return;
+            var top = Model.Top;
+            if (Selection.Count == 1 && Selection.Contains(top.Id))
+            {
+                Say($"'{top.Name}' can't be deleted: it is the state machine's top state.");
+                return;
+            }
             var vs = new HashSet<string>();
             var ts = new HashSet<string>();
             foreach (var id in Selection)
             {
                 var v = Index.Vertex(id);
+                if (v == top) continue;
                 if (v != null)
                 {
                     vs.Add(id);
@@ -499,17 +504,18 @@ namespace FsmEditor.Core
         private bool Orthogonal(Vertex a, Vertex b)
         {
             var lca = Index.Ancestors(a).FirstOrDefault(x => Index.IsInside(b, x.Id));
+            if (lca == null) return false;
             var ra = StateRegionOf(a, lca);
             var rb = StateRegionOf(b, lca);
             return ra != null && rb != null && ra != rb;
         }
 
-        /// <summary>The region of <paramref name="state"/> (null: the machine's top-level regions) holding <paramref name="v"/>, itself or through the states around it.</summary>
+        /// <summary>The region of <paramref name="state"/> holding <paramref name="v"/>, itself or through the states around it.</summary>
         private string StateRegionOf(Vertex v, Vertex state)
         {
             foreach (var w in new[] { v }.Concat(Index.Ancestors(v)))
             {
-                if (state != null ? Index.RegionOwner.TryGetValue(w.Parent ?? "", out var o) && o == state : Model.Regions.Any(r => r.Id == w.Parent)) return w.Parent;
+                if (state != null && Index.RegionOwner.TryGetValue(w.Parent ?? "", out var o) && o == state) return w.Parent;
             }
             return null;
         }
@@ -532,8 +538,6 @@ namespace FsmEditor.Core
         /// <summary>May a transition from <paramref name="s"/> to <paramref name="g"/> be local: from a composite state or an entry point to what it contains?</summary>
         private bool LocalOk(Vertex s, Vertex g)
         {
-            // The machine's own entry point: everything is inside the machine.
-            if (s != null && s.Type == VertexType.EntryPoint && Index.Vertex(s.Parent) == null) return g != null;
             var container = s == null ? null : s.Type == VertexType.EntryPoint ? s.Parent : s.Id;
             // To the state itself, its border, as UML's figure of local transitions draws it (14.2.4.9).
             return s != null && ((s.Type == VertexType.State && s.Regions.Count > 0) || s.Type == VertexType.EntryPoint) && g != null && (Index.IsInside(g, container) || g.Id == container);
@@ -543,11 +547,8 @@ namespace FsmEditor.Core
 
         private static string Or(string a, string b) => a.Length > 0 ? a : b;
 
-        /// <summary>A comment's anchor to the state machine itself (which has no id of its own).</summary>
-        public const string MachineAnchor = "";
-
-        /// <summary>Every region: the machine's and its states'.</summary>
-        public IEnumerable<Region> AllRegions() => Model.Regions.Concat(Model.Vertices.SelectMany(v => v.Regions));
+        /// <summary>Every region.</summary>
+        public IEnumerable<Region> AllRegions() => Model.Vertices.SelectMany(v => v.Regions);
 
         /// <summary>Does another branch of <paramref name="s"/> (a choice, junction, exit point or exit reference) than <paramref name="t"/> have [else] (its guard, or in a protocol machine its precondition)?</summary>
         public static bool ElseTaken(FsmModel model, Vertex s, Transition t) =>
@@ -595,7 +596,7 @@ namespace FsmEditor.Core
         /// </summary>
         public bool CanStartFrom(Vertex v) =>
             !(v.Type == VertexType.Final || v.Type == VertexType.Terminate || (v.Type == VertexType.ConnectionPointRef && v.PointKind == PointKind.Entry)
-              || (v.Type == VertexType.ExitPoint && Index.Vertex(v.Parent) == null));
+              || (v.Type == VertexType.ExitPoint && Index.Vertex(v.Parent) is Vertex s && s.IsTop));
 
         /// <summary>The one transition of an initial or history pseudostate, which drawing from it again moves to the new target.</summary>
         private Transition StartTransition(Vertex v) => IsStart(v) ? Model.Transitions.FirstOrDefault(t => t.Source == v.Id) : null;
@@ -605,7 +606,7 @@ namespace FsmEditor.Core
         {
             if (source.Type == VertexType.Comment)
             {
-                return id != source.Id && (Index.Vertex(id) != null || Index.Transition(id) != null || id == MachineAnchor || AllRegions().Any(r => r.Id == id));
+                return id != source.Id && (Index.Vertex(id) != null || Index.Transition(id) != null || AllRegions().Any(r => r.Id == id));
             }
             var target = Index.Vertex(id);
             if (target == null) return false;
@@ -740,8 +741,7 @@ namespace FsmEditor.Core
                 return "The sources of a join are in different orthogonal regions.";
             }
             var sourceState = Index.Vertex(source.Parent);
-            if (source.Type == VertexType.ExitPoint && sourceState == null) return "An exit point of the state machine has no outgoing transitions: the submachine state using it continues from its reference.";
-            if (target.Type == VertexType.EntryPoint && Index.Vertex(target.Parent) == null) return "An entry point of the state machine has no incoming transitions: the submachine state using it enters through its reference.";
+            if (source.Type == VertexType.ExitPoint && sourceState != null && sourceState.IsTop) return "An exit point of the state machine has no outgoing transitions: the submachine state using it continues from its reference.";
             if (source.Type == VertexType.EntryPoint && sourceState != null && !Index.IsInside(target, sourceState.Id) && target.Id != sourceState.Id) return "A transition leaving an entry point goes to a vertex inside its state, or to the state itself.";
             // Its state is left through it: from inside, or from the state itself.
             var targetState = Index.Vertex(target.Parent);
@@ -772,7 +772,7 @@ namespace FsmEditor.Core
             }
             if (source.Type == VertexType.EntryPoint)
             {
-                // One transition into each region of its state (of the machine, for the machine's own).
+                // One transition into each region of its state.
                 var state = Index.Vertex(source.Parent);
                 var region = StateRegionOf(target, state);
                 if (region != null && Model.Transitions.Any(t => t.Source == source.Id && t != moving && Index.Vertex(t.Target) is Vertex g && StateRegionOf(g, state) == region))
@@ -1508,7 +1508,7 @@ namespace FsmEditor.Core
         private List<Vertex> LeavingElements()
         {
             var roots = WithGroupMates(SelectionRoots());
-            if (roots.Count == 0 || !roots.All(v => !Index.IsBorderVertex(v) && RegionOwnerOf(v.Parent) != null)) return new List<Vertex>();
+            if (roots.Count == 0 || !roots.All(v => !Index.IsBorderVertex(v) && !v.IsTop && RegionOwnerOf(v.Parent) is Vertex o && !o.IsTop)) return new List<Vertex>();
             // Not when a region would get a second initial or history pseudostate.
             var into = roots.GroupBy(v => RegionOwnerOf(v.Parent).Parent);
             return into.Any(g => RegionProblem(g.ToList(), g.Key) != null) ? new List<Vertex>() : roots;
@@ -1616,21 +1616,6 @@ namespace FsmEditor.Core
                     }
                     continue;
                 }
-                if (v.Type == VertexType.EntryPoint || v.Type == VertexType.ExitPoint)
-                {
-                    // A machine-level point dropped on a state becomes that state's point; elsewhere it stays top-level.
-                    var s = Geometry.StateAt(Index, v.Center, moving);
-                    if (s != null && s.Submachine.Length == 0)
-                    {
-                        v.Parent = s.Id;
-                        Geometry.SnapToBorder(v, s, v.Center);
-                    }
-                    else
-                    {
-                        v.Parent = RootRegion;
-                    }
-                    continue;
-                }
                 var r = DropRegionOf(v, moving);
                 if (r != null && RegionProblem(new[] { v }, r.Id) == null)
                 {
@@ -1728,7 +1713,8 @@ namespace FsmEditor.Core
             foreach (var id in Selection)
             {
                 var v = Index.Vertex(id);
-                if (v == null) continue;
+                // Not the top state: it is the state machine.
+                if (v == null || v.IsTop) continue;
                 ids.Add(id);
                 foreach (var d in Index.Descendants(v)) ids.Add(d.Id);
             }
@@ -1772,7 +1758,7 @@ namespace FsmEditor.Core
                 if (map.ContainsKey(t.Source) && map.ContainsKey(t.Target)) map[t.Id] = NewId("t");
             }
             double offX, offY;
-            RegionRect target = null;
+            string target = null;
             if (at is PointD point)
             {
                 var roots = vertices.Where(v => !map.ContainsKey(v.Parent)).ToList();
@@ -1780,7 +1766,7 @@ namespace FsmEditor.Core
                 if (roots.Count == 0) return;
                 offX = Geometry.Snap(point.X) - roots.Min(v => v.X);
                 offY = Geometry.Snap(point.Y) - roots.Min(v => v.Y);
-                target = Geometry.RegionAt(Index, point, new HashSet<string>());
+                target = Geometry.RegionAt(Index, point, new HashSet<string>())?.Id ?? TopRegionAt(point);
             }
             else
             {
@@ -1809,20 +1795,21 @@ namespace FsmEditor.Core
                 {
                     v.Parent = parent;
                 }
-                else if (Index.IsBorderVertex(v))
+                else if (v.Type.IsPointType())
                 {
-                    // Pasted without its state: on that state's border when it still exists.
-                    var state = Index.Vertex(v.Parent);
-                    if (state == null) continue;
+                    // On the border of a state that isn't copied: back onto its border, from where the offset put it; onto
+                    // the top state's, when it isn't in this diagram (a reference is left out, above).
+                    var state = Index.Vertex(v.Parent) ?? Model.Top;
+                    v.Parent = state.Id;
                     Geometry.SnapToBorder(v, state, v.Center);
                 }
-                else if (at.HasValue && v.Type != VertexType.EntryPoint && v.Type != VertexType.ExitPoint)
+                else if (at.HasValue)
                 {
-                    v.Parent = target != null ? target.Id : RootRegion;
+                    v.Parent = target;
                 }
-                else if (at.HasValue || !Index.IsRegion(v.Parent))
+                else if (!Index.IsRegion(v.Parent))
                 {
-                    v.Parent = RootRegion;
+                    v.Parent = TopRegionAt(v.Center);
                 }
                 // A region has one initial, one shallow and one deep history pseudostate at most: a copy that would be a second is left out.
                 if (parent == null && RegionProblem(new[] { v }, v.Parent) != null)

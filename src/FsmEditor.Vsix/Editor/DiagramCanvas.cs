@@ -343,7 +343,7 @@ namespace FsmEditor.Editor
                     {
                         dc.DrawRoundedRectangle(shapeFill, shapePen, box, 10, 10);
                     }
-                    var title = Format.Shown(v.Name) + (v.Submachine.Length > 0 ? " : " + S.MachineLabel(v.Submachine) : "");
+                    var title = Labels.StateTitle(S.Model, v, S.MachineLabel);
                     var centered = regions.Count == 0 && lines.Count == 0;
                     var stereo = v.Stereotype.Length > 0;
                     var ty = y + 16;
@@ -800,17 +800,19 @@ namespace FsmEditor.Editor
             if (source.Type == VertexType.Comment)
             {
                 // A comment's connection: an element or a transition, the region of a composite state around it, or the
-                // state machine on empty canvas.
-                if (hit.Kind == HitKind.Vertex && S.Index.Vertex(hit.Id) is Vertex v && v.Type == VertexType.State && v.Regions.Count > 0 && InRegionArea(v, p))
+                // state machine (its top state, with one region) on empty canvas.
+                if (hit.Kind == HitKind.Vertex && S.Index.Vertex(hit.Id) is Vertex v && v.Type == VertexType.State && v.Regions.Count > (v.IsTop ? 1 : 0) && InRegionArea(v, p))
                 {
                     return Geo.RegionRects(S.Model, v).FirstOrDefault(r => r.Rect.Contains(p))?.Id ?? hit.Id;
                 }
                 if (hit.Kind == HitKind.Vertex || hit.Kind == HitKind.Transition || hit.Kind == HitKind.Label) return hit.Id;
-                return DiagramSession.MachineAnchor;
+                return S.Model.Top.Id;
             }
-            if (hit.Kind == HitKind.Vertex) return hit.Id;
-            return null;
+            return hit.Kind == HitKind.Vertex ? EndAt(hit.Id, p) : null;
         }
+
+        /// <summary>The element <paramref name="id"/> under <paramref name="p"/>, for a transition's end: none in the top state's regions, which are the empty canvas.</summary>
+        private string EndAt(string id, PointD p) => S.Index.Vertex(id) is Vertex v && v.IsTop && InRegionArea(v, p) ? null : id;
 
         /// <summary>The topmost state or pseudostate at <paramref name="p"/>, through transitions and comments.</summary>
         private string ReconnectTargetAt(PointD p)
@@ -818,7 +820,7 @@ namespace FsmEditor.Editor
             var sorted = Geo.DrawingOrder(S.Index);
             for (int i = sorted.Count - 1; i >= 0; i--)
             {
-                if (sorted[i].Type != VertexType.Comment && Contains(sorted[i], p)) return sorted[i].Id;
+                if (sorted[i].Type != VertexType.Comment && Contains(sorted[i], p)) return EndAt(sorted[i].Id, p);
             }
             return null;
         }
@@ -951,7 +953,7 @@ namespace FsmEditor.Editor
                 var def = Core.Tools.ById(Tool);
                 if (Tool == "transition")
                 {
-                    if (hit.Kind == HitKind.Vertex)
+                    if (hit.Kind == HitKind.Vertex && EndAt(hit.Id, p) != null)
                     {
                         if (S.CanStartFrom(S.Index.Vertex(hit.Id))) StartConnect(S.Index.Vertex(hit.Id), p);
                     }
@@ -1217,6 +1219,7 @@ namespace FsmEditor.Editor
                     var next = new HashSet<string>(d.Additive ? d.Base : Enumerable.Empty<string>());
                     foreach (var v in S.Model.Vertices)
                     {
+                        if (v.IsTop) continue;
                         if (v.X >= r.X && v.Y >= r.Y && v.X + v.W <= r.X + r.W && v.Y + v.H <= r.Y + r.H) next.Add(v.Id);
                     }
                     foreach (var t in S.Model.Transitions)
@@ -1462,8 +1465,8 @@ namespace FsmEditor.Editor
         }
 
         /// <summary>
-        /// The menu of a right-click on an element or on empty canvas. A right-click
-        /// on an element selects it unless it is already selected.
+        /// The menu of a right-click on an element or on empty canvas, as the top state
+        /// is. A right-click on an element selects it unless it is already selected.
         /// </summary>
         private void ShowContextMenu(PointD p)
         {
@@ -1474,6 +1477,7 @@ namespace FsmEditor.Editor
             var id = hit.Kind == HitKind.Vertex || hit.Kind == HitKind.Transition || hit.Kind == HitKind.Label || hit.Kind == HitKind.Waypoint || hit.Kind == HitKind.End ? hit.Id
                 : hit.Kind == HitKind.Handle && S.Selection.Count == 1 ? S.Selection.First()
                 : null;
+            if (S.Index.Vertex(id) is Vertex on && on.IsTop) id = null;
             if (id != null && !S.Selection.Contains(id))
             {
                 S.Selection = new HashSet<string> { id };

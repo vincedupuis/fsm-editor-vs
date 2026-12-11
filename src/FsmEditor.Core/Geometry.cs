@@ -683,7 +683,7 @@ namespace FsmEditor.Core
                     new PointD(b.X - L * Math.Cos(ang + W), b.Y - L * Math.Sin(ang + W)));
         }
 
-        /// <summary>The area of region <paramref name="id"/> of a composite state, as a box to draw a comment's anchor to, or null (the machine's regions have none).</summary>
+        /// <summary>The area of region <paramref name="id"/>, as a box to draw a comment's anchor to, or null when there is none.</summary>
         private static Vertex RegionArea(ModelIndex ix, string id)
         {
             if (!ix.RegionOwner.TryGetValue(id ?? "", out var owner) || owner == null) return null;
@@ -696,6 +696,8 @@ namespace FsmEditor.Core
         {
             foreach (var a in comment.Anchors)
             {
+                // The top state is around every comment: no line.
+                if (ix.Vertex(a) is Vertex top && top.IsTop) continue;
                 // An internal transition drawn in its state's compartment: the line goes to the state; a region: to its area.
                 var target = ix.Vertex(a) ?? RegionArea(ix, a) ?? (ix.Transition(a) is Transition it && it.Kind == TransitionKind.Internal && it.Source == it.Target
                     && ix.Vertex(it.Source) is Vertex s && s.Type == VertexType.State ? s : null);

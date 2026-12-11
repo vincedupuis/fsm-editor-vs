@@ -88,7 +88,7 @@ namespace FsmEditor.Editor
                 Add(Muted("Drag to move them together. Ctrl+D duplicates, Ctrl+C and Ctrl+V copy between diagrams."));
                 return;
             }
-            if (ids.Count == 1 && S.Index.Vertex(ids[0]) is Vertex v)
+            if (ids.Count == 1 && S.Index.Vertex(ids[0]) is Vertex v && !v.IsTop)
             {
                 VertexProps(v);
                 return;
@@ -260,9 +260,9 @@ namespace FsmEditor.Editor
             return Field(label, combo);
         }
 
-        private UIElement IssuesFor(string id)
+        private UIElement IssuesFor(params string[] ids)
         {
-            var list = _editor.IssuesFor(id);
+            var list = ids.SelectMany(_editor.IssuesFor).ToList();
             if (list.Count == 0) return null;
             var panel = new StackPanel();
             panel.Children.Add(H4("Problems"));
@@ -452,37 +452,32 @@ namespace FsmEditor.Editor
 
         // ---------------------------------------------------------------- machine
 
+        /// <summary>The properties of the state machine, shown when nothing or its top state is selected: its own, then its top state's.</summary>
         private void MachineProps()
         {
             var m = S.Model;
+            var top = m.Top;
             Add(H3("State Machine"),
-                TextField("Name", m.Name, v =>
+                TextField("Name", top.Name, v =>
                 {
-                    m.Name = v;
+                    top.Name = v;
                     Commit();
-                }, text => S.NameCheck(m, text)),
+                }, text => S.NameCheck(top, text)),
                 // Chosen when the machine is created.
                 Field("Kind", Muted(m.Kind == MachineKind.Protocol ? "Protocol state machine" : "Behavioral state machine")),
                 TextField("Context", m.Context, v =>
                 {
                     m.Context = v;
                     Commit();
-                }, Expressions.CheckName, "e.g. DoorController"));
-            // The machine's region, when it has one: it can be named (several are named in the file only).
-            if (m.Regions.Count == 1)
-            {
-                Add(TextField("Region", Format.Shown(m.Regions[0].Name), v =>
-                {
-                    m.Regions[0].Name = v;
-                    Commit();
-                }, text => S.NameCheck(m.Regions[0], text), "no name"));
-            }
-            Add(TextField("Documentation", m.Documentation, v =>
+                }, Expressions.CheckName, "e.g. DoorController"),
+                TextField("Documentation", m.Documentation, v =>
                 {
                     m.Documentation = v;
                     Commit();
                 }, multiline: true, rows: 4));
-            var issues = IssuesFor("");
+            ColorFields(top, "the state machine");
+            StateProps(top);
+            var issues = IssuesFor("", top.Id);
             if (issues != null) Add(issues);
             Add(H4("Tips"));
             var tips = new[]
@@ -539,14 +534,14 @@ namespace FsmEditor.Editor
                     Commit();
                 }, multiline: true, rows: 5));
                 Add(H4("Annotated elements"));
-                var anchors = v.Anchors.Select(a => (object)ix.Vertex(a) ?? (object)ix.Transition(a) ?? (a == DiagramSession.MachineAnchor ? (object)S.Model : S.AllRegions().FirstOrDefault(r => r.Id == a))).Where(a => a != null).ToList();
+                var anchors = v.Anchors.Select(a => (object)ix.Vertex(a) ?? (object)ix.Transition(a) ?? S.AllRegions().FirstOrDefault(r => r.Id == a)).Where(a => a != null).ToList();
                 if (anchors.Count == 0) Add(Muted("Drag the ⊕ handle onto an element to attach this comment."));
                 foreach (var a in anchors)
                 {
-                    var id = a is Vertex av ? av.Id : a is Transition atr ? atr.Id : a is Region ar ? ar.Id : DiagramSession.MachineAnchor;
+                    var id = a is Vertex av ? av.Id : a is Transition atr ? atr.Id : ((Region)a).Id;
                     var text = a is Transition at ? $"Transition {Labels.TransitionLabel(S.Model, at)}"
                         : a is Region rg ? $"Region {Or(Format.Shown(rg.Name), "(unnamed)")}"
-                        : a is FsmModel ? "The state machine"
+                        : ((Vertex)a).IsTop ? "The state machine"
                         : Or(Format.Shown(((Vertex)a).Name), ((Vertex)a).Type.Title());
                     Add(Row(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis },
                         PButton("✕", () =>
@@ -565,7 +560,17 @@ namespace FsmEditor.Editor
                     Commit();
                 }, text => S.NameCheck(v, text), Format.IsGenerated(v.Name) ? "none shown (a generated name)" : null));
             }
-            var what = v.Type == VertexType.Comment ? "the comment" : Or(Format.Shown(v.Name), "the element");
+            ColorFields(v, v.Type == VertexType.Comment ? "the comment" : Or(Format.Shown(v.Name), "the element"));
+
+            if (v.Type == VertexType.State) StateProps(v);
+
+            var issues = IssuesFor(v.Id);
+            if (issues != null) Add(issues);
+        }
+
+        /// <summary>The color of vertex <paramref name="v"/>, described as <paramref name="what"/>.</summary>
+        private void ColorFields(Vertex v, string what)
+        {
             if (v.Type == VertexType.State && v.Regions.Count > 0)
             {
                 // A composite state has a color for its header and one for its regions.
@@ -577,13 +582,9 @@ namespace FsmEditor.Editor
                 // Initial and history pseudostates take their transition's color.
                 Add(ColorField(v.Color, c => SetColor(v, null, c), what));
             }
-
-            if (v.Type == VertexType.State) StateProps(v);
-
-            var issues = IssuesFor(v.Id);
-            if (issues != null) Add(issues);
         }
 
+        /// <summary>The properties of state <paramref name="v"/>: its behaviors, submachine (none for the top state), regions and internal transitions.</summary>
         private void StateProps(Vertex v)
         {
             Action<string> Set(Action<string> assign) => value =>
@@ -605,31 +606,9 @@ namespace FsmEditor.Editor
                 }, Expressions.CheckEvent, "evA, evB"), v, "deferrable", "the deferrable events"),
                 WithColor(TextField("State invariant", v.Invariant, Set(x => v.Invariant = x), Expressions.CheckCondition, "e.g. isRunning() && !isFaulty()"), v, "invariant", "the state invariant"));
 
-            Add(H4("Submachine"));
-            var current = v.Submachine;
-            // Only what the file can hold: a state with regions or its own entry and exit points isn't offered a submachine,
-            // and a submachine state with connection point references isn't offered none.
-            var canBeSub = S.CanBeSubmachine(v);
-            var canBePlain = S.CanBePlain(v);
-            var options = new List<(string, string)>();
-            if (current.Length == 0 || canBePlain) options.Add(("", "(none: not a submachine state)"));
-            if (current.Length > 0 || canBeSub) options.AddRange(S.Machines.Select(m => (m.Href, $"{m.Name} ({m.File})")));
-            if (current.Length > 0 && !S.Machines.Any(m => m.Href == current)) options.Add((current, $"{S.MachineLabel(current)} (not found)"));
-            Add(SelectField("Referenced state machine", current, options, value =>
-            {
-                S.SetSubmachine(v, value);
-                _editor.RenderProps();
-            }));
-            if (S.Machines.Count == 0 && current.Length == 0) Add(Muted("No other state machine (.fsm) was found in the solution."));
-            if (current.Length == 0 && !canBeSub && S.Machines.Count > 0) Add(Muted("Remove its regions and its entry and exit points to make it a submachine state."));
-            if (current.Length > 0 && !canBePlain) Add(Muted("Remove its connection point references to make it a plain state."));
-            if (v.Submachine.Length > 0)
-            {
-                var href = v.Submachine;
-                Add(PButton($"Open {S.MachineLabel(href)}", () => _editor.OpenSubmachine(href)));
-                SubmachineRefsSection(v);
-            }
-            else
+            if (!v.IsTop) SubmachineProps(v);
+
+            if (v.Submachine.Length == 0)
             {
                 Add(H4(v.Regions.Count > 1 ? "Orthogonal regions" : "Regions"));
                 for (int i = 0; i < v.Regions.Count; i++)
@@ -657,7 +636,14 @@ namespace FsmEditor.Editor
                     {
                         if (e.Key == Key.Enter) Apply();
                     };
-                    Add(Row(WithPlaceholder(tb, v.Regions.Count > 1 ? $"Region {i + 1}" : "no name"), PButton("✕", () =>
+                    var field = WithPlaceholder(tb, v.Regions.Count > 1 ? $"Region {i + 1}" : "no name");
+                    if (v.IsTop && v.Regions.Count == 1)
+                    {
+                        // The top state keeps a region: it is always composite.
+                        Add(Row(field));
+                        continue;
+                    }
+                    Add(Row(field, PButton("✕", () =>
                     {
                         S.RemoveRegion(v, region.Id);
                         _editor.RenderProps();
@@ -723,6 +709,35 @@ namespace FsmEditor.Editor
             }));
         }
 
+        /// <summary>The submachine of state <paramref name="v"/>, and its connection point references.</summary>
+        private void SubmachineProps(Vertex v)
+        {
+            Add(H4("Submachine"));
+            var current = v.Submachine;
+            // Only what the file can hold: a state with regions or its own entry and exit points isn't offered a submachine,
+            // and a submachine state with connection point references isn't offered none.
+            var canBeSub = S.CanBeSubmachine(v);
+            var canBePlain = S.CanBePlain(v);
+            var options = new List<(string, string)>();
+            if (current.Length == 0 || canBePlain) options.Add(("", "(none: not a submachine state)"));
+            if (current.Length > 0 || canBeSub) options.AddRange(S.Machines.Select(m => (m.Href, $"{m.Name} ({m.File})")));
+            if (current.Length > 0 && !S.Machines.Any(m => m.Href == current)) options.Add((current, $"{S.MachineLabel(current)} (not found)"));
+            Add(SelectField("Referenced state machine", current, options, value =>
+            {
+                S.SetSubmachine(v, value);
+                _editor.RenderProps();
+            }));
+            if (S.Machines.Count == 0 && current.Length == 0) Add(Muted("No other state machine (.fsm) was found in the solution."));
+            if (current.Length == 0 && !canBeSub && S.Machines.Count > 0) Add(Muted("Remove its regions and its entry and exit points to make it a submachine state."));
+            if (current.Length > 0 && !canBePlain) Add(Muted("Remove its connection point references to make it a plain state."));
+            if (v.Submachine.Length > 0)
+            {
+                var href = v.Submachine;
+                Add(PButton($"Open {S.MachineLabel(href)}", () => _editor.OpenSubmachine(href)));
+                SubmachineRefsSection(v);
+            }
+        }
+
         private void RefProps(Vertex v)
         {
             var st = S.Index.Vertex(v.Parent);
@@ -750,7 +765,7 @@ namespace FsmEditor.Editor
                 var why = href.Length == 0 ? ""
                     : info == null ? "Looking up the submachine…"
                     : !info.Found ? $"{machine} was not found, so its points cannot be listed."
-                    : $"{machine} has no entry or exit points at its top level.";
+                    : $"{machine} has no entry or exit points.";
                 if (why.Length > 0) Add(Muted(why));
                 Add(TextField("Referenced point name", v.Ref, value =>
                     {
@@ -782,7 +797,7 @@ namespace FsmEditor.Editor
             Add(Muted($"From {info.File}"));
             if (info.Points.Count == 0)
             {
-                Add(Muted($"{S.MachineLabel(v.Submachine)} has no entry or exit points. Add them in that machine by placing entry/exit points on empty canvas."));
+                Add(Muted($"{S.MachineLabel(v.Submachine)} has no entry or exit points. Add them in that machine, on the border of its top state."));
                 return;
             }
             var refs = S.RefsOf(v);

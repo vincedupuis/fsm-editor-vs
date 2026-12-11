@@ -13,8 +13,7 @@ namespace FsmEditor.Core
         public static string Write(FsmModel m)
         {
             var o = new ClipboardJson.JsonObjectWriter();
-            o.Num("version", 1).Str("name", m.Name).Str("kind", m.Kind == MachineKind.Protocol ? "protocol" : "behavioral").Str("context", m.Context).Str("documentation", m.Documentation)
-                .Raw("regions", "[" + string.Join(",", m.Regions.Select(ClipboardJson.WriteRegion)) + "]")
+            o.Num("version", 1).Str("kind", m.Kind == MachineKind.Protocol ? "protocol" : "behavioral").Str("context", m.Context).Str("documentation", m.Documentation)
                 .Raw("vertices", "[" + string.Join(",", m.Vertices.Select(ClipboardJson.WriteVertex)) + "]")
                 .Raw("transitions", "[" + string.Join(",", m.Transitions.Select(ClipboardJson.WriteTransition)) + "]");
             return o.ToString();
@@ -26,11 +25,9 @@ namespace FsmEditor.Core
             var o = json as Dictionary<string, object> ?? new Dictionary<string, object>();
             var m = new FsmModel
             {
-                Name = Str(o, "name"),
                 Kind = Str(o, "kind") == "protocol" ? MachineKind.Protocol : MachineKind.Behavioral,
                 Context = Str(o, "context"),
                 Documentation = Str(o, "documentation"),
-                Regions = Objects(o, "regions").Select(ReadRegion).ToList(),
             };
             foreach (var v in Objects(o, "vertices")) m.Vertices.Add(ReadVertex(v));
             foreach (var t in Objects(o, "transitions")) m.Transitions.Add(ReadTransition(t));

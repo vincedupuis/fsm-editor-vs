@@ -52,7 +52,7 @@ namespace FsmEditor.Core.Tests
             public Vertex Named(string name) => M.Vertices.Single(v => v.Name == name);
             public Vertex Of(VertexType type, string parent = null) => M.Vertices.First(v => v.Type == type && (parent == null || v.Parent == parent));
             public List<Transition> Leaving(Vertex v) => M.Transitions.Where(t => t.Source == v.Id).ToList();
-            public Vertex TopInitial => Of(VertexType.Initial, S.RootRegion);
+            public Vertex TopInitial => Of(VertexType.Initial, S.Model.Top.Regions[0].Id);
         }
 
         [Fact]
@@ -220,7 +220,7 @@ namespace FsmEditor.Core.Tests
   ] }";
 
         [Fact]
-        public void DrawsNoTransitionFromAnEntryPointOutOfItsStateFromAnExitPointIntoItFromTheMachinesExitPointOrIntoItsEntryPoint()
+        public void DrawsNoTransitionFromAnEntryPointOutOfItsStateFromAnExitPointIntoItOrFromTheMachinesExitPoint()
         {
             var f = new Fixture(Points);
             Vertex V(string id) => f.M.Vertices.Single(v => v.Id == id);
@@ -232,9 +232,8 @@ namespace FsmEditor.Core.Tests
             Assert.True(f.S.CanConnect(V("C.out"), "C"));
             Assert.True(f.S.CanConnect(V("C.out"), "C.in"));
             Assert.False(f.S.CanStartFrom(V("M.stop")));
-            // The machine's entry point is entered through a submachine state's reference, never from inside.
-            Assert.False(f.S.CanConnect(V("A"), "M.start"));
-            Assert.False(f.S.CanReverse(f.Leaving(V("M.start"))[0]));
+            // To the machine's entry point: its top state is left, and entered again.
+            Assert.True(f.S.CanConnect(V("A"), "M.start"));
             // The [else] branch can't be reversed: A would be its source.
             Assert.False(f.S.CanReverse(f.Leaving(V("ch*"))[0]));
             // The entry point swapped for an exit point: in and out then both leave C.
@@ -278,11 +277,11 @@ namespace FsmEditor.Core.Tests
             var note = f.Named("note*");
             var region = f.Named("C").Regions[0].Id;
             Assert.True(f.S.CanConnect(note, region));
-            Assert.True(f.S.CanConnect(note, DiagramSession.MachineAnchor));
+            Assert.True(f.S.CanConnect(note, f.M.Top.Id));
             f.S.Connect(note, f.TopInitial.Id);
             f.S.Connect(note, f.Leaving(f.TopInitial)[0].Id);
             f.S.Connect(note, region);
-            f.S.Connect(note, DiagramSession.MachineAnchor);
+            f.S.Connect(note, f.M.Top.Id);
             Assert.Empty(f.Messages);
             // C's region, unnamed, gets a generated name, which references it.
             var model = TestFiles.Write(f.M).Model;
@@ -305,9 +304,9 @@ namespace FsmEditor.Core.Tests
             init.X = region.X + region.W - 60;
             init.Y = region.Y + region.H - 60;
             var moving = new HashSet<string> { init.Id };
-            Assert.Null(f.S.DropHighlight(init, moving)); // not C's region
+            Assert.Equal(f.M.Top.Regions[0].Id, f.S.DropHighlight(init, moving).Id); // not C's region
             f.S.DropMoved(new[] { init }, moving);
-            Assert.Equal(f.S.RootRegion, init.Parent);
+            Assert.Equal(f.M.Top.Regions[0].Id, init.Parent);
             Assert.Empty(f.Messages);
             TestFiles.Write(f.M);
         }
@@ -321,6 +320,28 @@ namespace FsmEditor.Core.Tests
             Assert.False(f.S.CanLeaveParent);
             f.S.Selection = new HashSet<string> { f.Named("C1").Id };
             Assert.True(f.S.CanLeaveParent);
+        }
+
+        [Fact]
+        public void OffersNoDeletionOrCopyOfTheTopStateNorAWayOutOfIt()
+        {
+            var f = new Fixture(Sample);
+            var top = f.M.Top;
+            f.S.Selection = new HashSet<string> { top.Id };
+            f.S.DeleteSelection();
+            Assert.Equal(0, f.Commits);
+            Assert.Equal(new[] { "'M' can't be deleted: it is the state machine's top state." }, f.Messages);
+            Assert.Null(f.S.CollectSelection());
+            Assert.False(f.S.CanLeaveParent);
+            f.S.RemoveRegion(top, top.Regions[0].Id);
+            Assert.Single(top.Regions);
+            f.S.Selection = new HashSet<string> { f.Named("A").Id };
+            Assert.False(f.S.CanLeaveParent);
+            // Selected with everything, it stays.
+            f.S.Selection = new HashSet<string>(f.M.Vertices.Select(v => v.Id));
+            Assert.Null(f.S.CollectSelection().Vertices.FirstOrDefault(v => v.IsTop));
+            f.S.DeleteSelection();
+            Assert.Same(top, Assert.Single(f.M.Vertices));
         }
 
         [Fact]
@@ -338,7 +359,7 @@ namespace FsmEditor.Core.Tests
             f.S.Selection = new HashSet<string> { f.TopInitial.Id, f.Named("A").Id };
             f.S.Paste(f.S.CollectSelection());
             Assert.Equal(count + 1, f.M.Vertices.Count);
-            Assert.Single(f.M.Vertices, v => v.Type == VertexType.Initial && v.Parent == f.S.RootRegion);
+            Assert.Single(f.M.Vertices, v => v.Type == VertexType.Initial && v.Parent == f.M.Top.Regions[0].Id);
             TestFiles.Write(f.M);
         }
 

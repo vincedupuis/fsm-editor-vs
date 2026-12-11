@@ -46,7 +46,9 @@ namespace FsmEditor.Core.Tests
         {
             var s = NewSession();
             var p = s.CreateVertex("entryPoint", new PointD(900, 900));
-            Assert.Equal(s.RootRegion, p.Parent);
+            // On the top state's border, at its nearest place.
+            var top = s.Model.Top;
+            Assert.Equal((top.Id, top.X + top.W, top.Y + top.H), (p.Parent, p.CenterX, p.CenterY));
             Assert.Equal("in", p.Name);
             Assert.Single(s.Model.MachineConnectionPoints());
         }
@@ -80,7 +82,7 @@ namespace FsmEditor.Core.Tests
         public void DeletingAStateRemovesItsContentsTransitionsAndAnchors()
         {
             var s = Example("MediaPlayer.fsm");
-            var composite = s.Model.Vertices.First(v => v.Type == VertexType.State && v.Regions.Count > 0);
+            var composite = s.Model.Vertices.First(v => v.Type == VertexType.State && !v.IsTop && v.Regions.Count > 0);
             var inside = s.Index.Descendants(composite).Select(v => v.Id).ToList();
             Assert.NotEmpty(inside);
             s.Selection = new HashSet<string> { composite.Id };
@@ -94,7 +96,7 @@ namespace FsmEditor.Core.Tests
         public void ABorderPointPastedWithoutItsStateStaysOnTheBorder()
         {
             var s = NewSession();
-            var a = AddState(s, "a", s.RootRegion, 1000, 1100);
+            var a = AddState(s, "a", s.Model.Top.Regions[0].Id, 1000, 1100);
             var ep = new Vertex { Id = "ep", Type = VertexType.EntryPoint, Name = "ep", Parent = a.Id, X = 993, Y = 1150, W = 14, H = 14 };
             s.Model.Vertices.Add(ep);
             s.Reindex();
@@ -110,7 +112,7 @@ namespace FsmEditor.Core.Tests
         public void PasteCopiesWithNewIdsAndOffset()
         {
             var s = Example("MediaPlayer.fsm");
-            var composite = s.Model.Vertices.First(v => v.Type == VertexType.State && v.Regions.Count > 0);
+            var composite = s.Model.Vertices.First(v => v.Type == VertexType.State && !v.IsTop && v.Regions.Count > 0);
             s.Selection = new HashSet<string> { composite.Id };
             var data = s.CollectSelection();
             var count = s.Model.Vertices.Count;
@@ -189,7 +191,7 @@ namespace FsmEditor.Core.Tests
         public void SetsAndClearsColors()
         {
             var s = Example("MediaPlayer.fsm");
-            var v = s.Model.Vertices.First(x => x.Type == VertexType.State);
+            var v = s.Model.Vertices.First(x => x.Type == VertexType.State && !x.IsTop);
             var t = s.Model.Transitions[0];
             s.SetColor(v, null, "#e5484d");
             s.SetColor(v, "entry", "#30a46c");
@@ -372,9 +374,9 @@ namespace FsmEditor.Core.Tests
         public void AlignsTheSelectedElementsOnTheClickedOne()
         {
             var s = NewSession();
-            var a = AddState(s, "a", s.RootRegion, 1000, 1000);
-            var b = AddState(s, "b", s.RootRegion, 1300, 1120, 100, 40);
-            var c = AddState(s, "c", s.RootRegion, 1600, 900);
+            var a = AddState(s, "a", s.Model.Top.Regions[0].Id, 1000, 1000);
+            var b = AddState(s, "b", s.Model.Top.Regions[0].Id, 1300, 1120, 100, 40);
+            var c = AddState(s, "c", s.Model.Top.Regions[0].Id, 1600, 900);
             var init = s.Index.Vertex("v_init");
             s.Selection = new HashSet<string> { a.Id, b.Id, c.Id, init.Id };
             var commits = 0;
@@ -402,12 +404,12 @@ namespace FsmEditor.Core.Tests
         public void AligningMovesAStateWithItsContents()
         {
             var s = NewSession();
-            var comp = AddState(s, "comp", s.RootRegion, 1000, 1000, 280, 190, regions: 1);
+            var comp = AddState(s, "comp", s.Model.Top.Regions[0].Id, 1000, 1000, 280, 190, regions: 1);
             var inner = AddState(s, "inner", "comp_r0", 1040, 1080);
             var other = AddState(s, "other", "comp_r0", 1100, 1100);
             var t = new Transition { Id = "t1", Source = inner.Id, Target = other.Id, Points = new List<PointD> { new PointD(1200, 1060) } };
             s.Model.Transitions.Add(t);
-            var b = AddState(s, "b", s.RootRegion, 1500, 1300);
+            var b = AddState(s, "b", s.Model.Top.Regions[0].Id, 1500, 1300);
             s.Selection = new HashSet<string> { comp.Id, inner.Id, b.Id };
             Assert.True(s.Align(b.Id, horizontally: true));
             Assert.Equal(1235, comp.Y);
@@ -421,12 +423,12 @@ namespace FsmEditor.Core.Tests
         public void AligningGrowsTheRegionsThatNoLongerHoldTheirStates()
         {
             var s = NewSession();
-            var outer = AddState(s, "outer", s.RootRegion, 1000, 1000, 400, 300, regions: 1);
+            var outer = AddState(s, "outer", s.Model.Top.Regions[0].Id, 1000, 1000, 400, 300, regions: 1);
             var comp = AddState(s, "comp", "outer_r0", 1020, 1050, 280, 190, regions: 1);
             var inner = AddState(s, "inner", "comp_r0", 1040, 1100);
-            var top = AddState(s, "top", s.RootRegion, 600, 1500);
-            s.Selection = new HashSet<string> { inner.Id, top.Id };
-            Assert.True(s.Align(top.Id, horizontally: true));
+            var other = AddState(s, "other", s.Model.Top.Regions[0].Id, 600, 1500);
+            s.Selection = new HashSet<string> { inner.Id, other.Id };
+            Assert.True(s.Align(other.Id, horizontally: true));
             Assert.Equal(1500, inner.Y);
             Assert.Equal("comp_r0", inner.Parent);
             Assert.Equal((1020.0, 1050.0, 280.0), (comp.X, comp.Y, comp.W));
@@ -434,7 +436,7 @@ namespace FsmEditor.Core.Tests
             Assert.Equal((1000.0, 1000.0, 400.0), (outer.X, outer.Y, outer.W));
             Assert.Equal(1580, outer.Y + outer.H);
 
-            Assert.True(s.Align(top.Id, horizontally: false));
+            Assert.True(s.Align(other.Id, horizontally: false));
             Assert.Equal(600, inner.X);
             Assert.Equal((590.0, 1300.0), (comp.X, comp.X + comp.W));
             Assert.Equal((580.0, 1400.0), (outer.X, outer.X + outer.W));
@@ -444,11 +446,11 @@ namespace FsmEditor.Core.Tests
         public void AligningUpwardGrowsTheStateAboveItsHeader()
         {
             var s = NewSession();
-            var comp = AddState(s, "comp", s.RootRegion, 1000, 1000, 280, 190, regions: 1);
+            var comp = AddState(s, "comp", s.Model.Top.Regions[0].Id, 1000, 1000, 280, 190, regions: 1);
             var inner = AddState(s, "inner", "comp_r0", 1040, 1100);
-            var top = AddState(s, "top", s.RootRegion, 600, 900);
-            s.Selection = new HashSet<string> { inner.Id, top.Id };
-            Assert.True(s.Align(top.Id, horizontally: true));
+            var other = AddState(s, "other", s.Model.Top.Regions[0].Id, 600, 900);
+            s.Selection = new HashSet<string> { inner.Id, other.Id };
+            Assert.True(s.Align(other.Id, horizontally: true));
             var header = Geometry.HeaderHeight(s.Model, comp);
             Assert.Equal(900 - DiagramSession.FitMargin - header, comp.Y, 6);
             Assert.Equal(1190, comp.Y + comp.H, 6);
@@ -460,12 +462,12 @@ namespace FsmEditor.Core.Tests
         {
             var s = NewSession();
             // Stacked regions of 100 below a header: the second one holds b.
-            var orth = AddState(s, "orth", s.RootRegion, 1000, 1000, 300, 0, regions: 2);
+            var orth = AddState(s, "orth", s.Model.Top.Regions[0].Id, 1000, 1000, 300, 0, regions: 2);
             var header = Geometry.HeaderHeight(s.Model, orth);
             orth.H = header + 200;
             var a = AddState(s, "a", "orth_r0", 1020, 1000 + header + 20);
             var b = AddState(s, "b", "orth_r1", 1020, 1000 + header + 120);
-            var c = AddState(s, "c", s.RootRegion, 1600, 1000 + header + 300);
+            var c = AddState(s, "c", s.Model.Top.Regions[0].Id, 1600, 1000 + header + 300);
             s.Selection = new HashSet<string> { b.Id, c.Id };
             Assert.True(s.Align(c.Id, horizontally: true));
             var rects = Geometry.RegionRects(s.Model, orth);
@@ -480,7 +482,7 @@ namespace FsmEditor.Core.Tests
         public void StatesOfStackedRegionsCannotShareARow()
         {
             var s = NewSession();
-            var orth = AddState(s, "orth", s.RootRegion, 1000, 1000, 340, 250, regions: 2);
+            var orth = AddState(s, "orth", s.Model.Top.Regions[0].Id, 1000, 1000, 340, 250, regions: 2);
             var a = AddState(s, "a", "orth_r0", 1020, 1050);
             var b = AddState(s, "b", "orth_r1", 1180, 1160);
             string message = null;
@@ -504,9 +506,9 @@ namespace FsmEditor.Core.Tests
             var s = NewSession();
             var messages = new List<string>();
             s.Message += (o, m) => messages.Add(m);
-            var a = AddState(s, "a", s.RootRegion, 100, 100);
-            var b = AddState(s, "b", s.RootRegion, 400, 100);
-            var c = AddState(s, "c", s.RootRegion, 400, 300);
+            var a = AddState(s, "a", s.Model.Top.Regions[0].Id, 100, 100);
+            var b = AddState(s, "b", s.Model.Top.Regions[0].Id, 400, 100);
+            var c = AddState(s, "c", s.Model.Top.Regions[0].Id, 400, 300);
             var t = new Transition { Id = "t1", Source = a.Id, Target = b.Id, Points = new List<PointD> { new PointD(300, 50) } };
             s.Model.Transitions.Add(t);
             s.Reindex();
@@ -534,7 +536,7 @@ namespace FsmEditor.Core.Tests
         public void SelfTransitionLoopsAreReshapedByTheirCorners()
         {
             var s = NewSession();
-            var a = AddState(s, "a", s.RootRegion, 100, 100);
+            var a = AddState(s, "a", s.Model.Top.Regions[0].Id, 100, 100);
             var t = new Transition { Id = "t1", Source = a.Id, Target = a.Id };
             s.Model.Transitions.Add(t);
             s.Reindex();
@@ -616,7 +618,7 @@ namespace FsmEditor.Core.Tests
             Select(s, "Fault");
             Assert.False(s.CanGroup);
             var final = s.Model.Vertices.First(v => v.Type == VertexType.Final);
-            s.Selection = new HashSet<string> { final.Id, s.Model.Vertices.First(v => v.Type == VertexType.Initial && v.Parent == s.RootRegion).Id };
+            s.Selection = new HashSet<string> { final.Id, s.Model.Vertices.First(v => v.Type == VertexType.Initial && v.Parent == s.Model.Top.Regions[0].Id).Id };
             s.Group();
             Select(s, "Off");
             s.Selection.Add(final.Id);
@@ -642,8 +644,8 @@ namespace FsmEditor.Core.Tests
             a.X = comp.X + 40;
             a.Y = comp.Y + 80;
             s.DropMoved(new[] { a, b }, moving);
-            Assert.Equal(s.RootRegion, a.Parent);
-            Assert.Equal(s.RootRegion, b.Parent);
+            Assert.Equal(s.Model.Top.Regions[0].Id, a.Parent);
+            Assert.Equal(s.Model.Top.Regions[0].Id, b.Parent);
             b.X = comp.X + 40;
             b.Y = comp.Y + 180;
             s.DropMoved(new[] { a, b }, moving);
@@ -656,8 +658,8 @@ namespace FsmEditor.Core.Tests
             s.Selection = new HashSet<string> { a.Id };
             Assert.True(s.CanLeaveParent);
             s.LeaveParent();
-            Assert.Equal(s.RootRegion, a.Parent);
-            Assert.Equal(s.RootRegion, b.Parent);
+            Assert.Equal(s.Model.Top.Regions[0].Id, a.Parent);
+            Assert.Equal(s.Model.Top.Regions[0].Id, b.Parent);
         }
 
         [Fact]

@@ -119,8 +119,8 @@ namespace FsmEditor.Core.Tests
             Assert.Equal((VertexType.ConnectionPointRef, "On", "fault", PointKind.Exit), (reference.Type, reference.Parent, reference.Ref, reference.PointKind));
             Assert.Equal("On.fault", T(r.Parent, "On.fault#1").Source);
             var point = V(r.Machine, "On.fault");
-            Assert.Equal((VertexType.ExitPoint, "On.", "fault"), (point.Type, point.Parent, point.Name));
-            Assert.Equal(new[] { "On." }, r.Machine.Regions.Select(g => g.Id));
+            Assert.Equal((VertexType.ExitPoint, r.Machine.Top.Id, "fault"), (point.Type, point.Parent, point.Name));
+            Assert.Equal(new[] { "On." }, r.Machine.Top.Regions.Select(g => g.Id));
             Assert.Equal(2, V(r.Machine, "Playing").Regions.Count);
         }
 
@@ -167,7 +167,7 @@ namespace FsmEditor.Core.Tests
         [InlineData("log()")]
         public void UsesDefaultEntryOnlyWhenTheInitialTransitionHasNoGuardOrEffect(string effect)
         {
-            var m = new FsmModel { Name = "M", Regions = { new Region { Id = "r_root" } } };
+            var m = new ModelBuilder("M").Model;
             m.Vertices.Add(new Vertex { Id = "O", Type = VertexType.State, Name = "O", Parent = "r_root" });
             m.Vertices.Add(new Vertex { Id = "S", Type = VertexType.State, Name = "S", Parent = "r_root", Regions = { new Region { Id = "S_r0" } } });
             m.Vertices.Add(new Vertex { Id = "X", Type = VertexType.State, Name = "X", Parent = "S_r0" });
@@ -197,6 +197,7 @@ namespace FsmEditor.Core.Tests
             void Refused(FsmModel model, string[] ids, string message) =>
                 Assert.Contains(message, Assert.Throws<ExtractException>(() => Extraction.Extract(model, ids, "Sub", Href)).Message);
             var m = Example("MediaPlayer.fsm");
+            Refused(m, new[] { m.Top.Id }, "The machine's top state can't be extracted");
             Refused(m, new[] { "On" }, "history pseudostate across the boundary");
             Refused(m, new[] { "On.fault" }, "Points on a state's border can't be extracted without their state ('fault')");
             Refused(m, new[] { "comment1*" }, "Select the states and pseudostates to extract");
@@ -205,7 +206,7 @@ namespace FsmEditor.Core.Tests
             Assert.Null(Extraction.Problem(m, new[] { "Paused" }));
             Assert.Equal("Select elements of one region to extract them.", Extraction.Problem(m, new[] { "Off", "Paused" }));
 
-            var b = new FsmModel { Name = "M", Regions = { new Region { Id = "r_root" } } };
+            var b = new ModelBuilder("M").Model;
             b.Vertices.Add(new Vertex { Id = "S", Type = VertexType.State, Name = "S", Parent = "r_root", Regions = { new Region { Id = "S_r0" } } });
             b.Vertices.Add(new Vertex { Id = "X", Type = VertexType.State, Name = "X", Parent = "S_r0" });
             b.Vertices.Add(new Vertex { Id = "Y", Type = VertexType.State, Name = "Y", Parent = "S_r0" });

@@ -1,11 +1,15 @@
 {
   "version": 1,
-  "initial": { "x": 60, "y": 80 },
+  "x": 0,
+  "y": 0,
+  "width": 600,
+  "height": 360,
+  "initial": { "x": 60, "y": 100 },
   "elements": [
     {
       "name": "Idle",
       "x": 160,
-      "y": 60,
+      "y": 80,
       "width": 140,
       "height": 60
     }

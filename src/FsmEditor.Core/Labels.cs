@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -44,6 +45,10 @@ namespace FsmEditor.Core
 
         /// <summary>The diagram's title: the machine's name, followed by the keyword «protocol» for a protocol state machine (UML 14.4.4.1).</summary>
         public static string Title(FsmModel m) => (m.Name.Length > 0 ? m.Name : "State machine") + (m.Kind == MachineKind.Protocol ? " «protocol»" : "");
+
+        /// <summary>The title of state <paramref name="v"/>: its name, followed by its submachine's, or, for the top state, by the keyword of a protocol state machine.</summary>
+        public static string StateTitle(FsmModel m, Vertex v, Func<string, string> machineLabel) =>
+            Format.Shown(v.Name) + (v.Submachine.Length > 0 ? " : " + machineLabel(v.Submachine) : v.IsTop && m.Kind == MachineKind.Protocol ? " «protocol»" : "");
 
         /// <summary>May transitions leaving <paramref name="source"/> use the [else] guard? They are branches: of a choice, a junction, an exit point or an exit reference.</summary>
         public static bool AllowsElse(Vertex source) =>

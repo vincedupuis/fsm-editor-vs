@@ -547,11 +547,14 @@ namespace FsmEditor.Core
             return output;
         }
 
-        /// <summary>Enters <paramref name="v"/>: its enclosing states become active, and whatever else was active in its region is left.</summary>
+        /// <summary>
+        /// Enters <paramref name="v"/>: its enclosing states become active, and whatever else was active in its region is left.
+        /// The machine's top state, around everything, is active when the trace says so: the code of many machines has no such state.
+        /// </summary>
         private static void Enter(Run run, Vertex v)
         {
             var ix = run.Inst.Index;
-            var chain = ix.Ancestors(v);
+            var chain = ix.Ancestors(v).Where(a => !a.IsTop).ToList();
             chain.Reverse();
             chain.Add(v);
             foreach (var s in chain)

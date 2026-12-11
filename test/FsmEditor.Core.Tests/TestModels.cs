@@ -7,7 +7,7 @@ using Xunit;
 
 namespace FsmEditor.Core.Tests
 {
-    /// <summary>Builds an <see cref="FsmModel"/> in code (ModelBuilder of the VS Code edition's test/unit/harness.ts).</summary>
+    /// <summary>Builds an <see cref="FsmModel"/> in code, its top state with one region, <c>r_root</c> (ModelBuilder of the VS Code edition's test/unit/harness.ts).</summary>
     internal sealed class ModelBuilder
     {
         public readonly FsmModel Model;
@@ -15,11 +15,13 @@ namespace FsmEditor.Core.Tests
 
         public ModelBuilder(string name, MachineKind kind = MachineKind.Behavioral)
         {
-            Model = new FsmModel { Name = name, Kind = kind, Regions = { new Region { Id = "r_root" } } };
+            Model = new FsmModel { Kind = kind, Vertices = { new Vertex { Id = "top", Type = VertexType.State, Name = name, W = 10, H = 10, Regions = { new Region { Id = "r_root" } } } } };
         }
 
+        /// <summary>A vertex; an entry or exit point in a region of the top state is on its border, the machine's own.</summary>
         public string Vertex(VertexType type, string parent = "r_root", Action<Vertex> extra = null, string id = null)
         {
+            if ((type == VertexType.EntryPoint || type == VertexType.ExitPoint) && Model.Top.Regions.Any(r => r.Id == parent)) parent = Model.Top.Id;
             var v = new Vertex { Id = id ?? $"v{++_n}", Type = type, Parent = parent, X = 0, Y = 0, W = 10, H = 10 };
             extra?.Invoke(v);
             Model.Vertices.Add(v);

@@ -12,14 +12,14 @@ namespace FsmEditor.Core
     /// its own for the elements it creates.
     ///
     /// The hierarchy is flat: every vertex points to its owner through
-    /// <see cref="Vertex.Parent"/>, which is either a region id (root region of
-    /// the machine or a region of a composite state) or, for connection points,
-    /// the id of the owning state.
+    /// <see cref="Vertex.Parent"/>, which is either the id of a region of a
+    /// composite state or, for connection points, the id of the owning state.
     ///
-    /// Entry/exit points whose parent is a top-level region are connection
-    /// points of the state machine itself; a submachine state that references
-    /// this machine exposes them through <see cref="VertexType.ConnectionPointRef"/>
-    /// vertices placed on its border.
+    /// One vertex has no parent (<c>""</c>): the machine's top state
+    /// (<see cref="FsmModel.Top"/>), a composite state that holds everything else.
+    /// Its name is the machine's, and its entry and exit points are the machine's;
+    /// a submachine state that references this machine exposes them through
+    /// <see cref="VertexType.ConnectionPointRef"/> vertices placed on its border.
     /// </summary>
     public enum VertexType
     {
@@ -175,6 +175,9 @@ namespace FsmEditor.Core
         /// </summary>
         public string Group { get; set; } = "";
 
+        /// <summary>Is it the machine's top state?</summary>
+        public bool IsTop => string.IsNullOrEmpty(Parent);
+
         public double CenterX => X + W / 2;
         public double CenterY => Y + H / 2;
         public PointD Center => new PointD(X + W / 2, Y + H / 2);
@@ -224,19 +227,27 @@ namespace FsmEditor.Core
 
     public sealed class FsmModel
     {
-        public string Name { get; set; } = "";
         public MachineKind Kind { get; set; }
         /// <summary>The name of the classifier the machine belongs to.</summary>
         public string Context { get; set; } = "";
         public string Documentation { get; set; } = "";
-        public List<Region> Regions { get; set; } = new List<Region>();
+        /// <summary>The machine's top state among them (<see cref="Top"/>).</summary>
         public List<Vertex> Vertices { get; set; } = new List<Vertex>();
         public List<Transition> Transitions { get; set; } = new List<Transition>();
+
+        /// <summary>The machine's top state: the vertex without a parent.</summary>
+        public Vertex Top => Vertices.First(v => v.IsTop);
+
+        /// <summary>The machine's name: its top state's.</summary>
+        public string Name
+        {
+            get => Top.Name;
+            set => Top.Name = value;
+        }
 
         public FsmModel Clone()
         {
             var m = (FsmModel)MemberwiseClone();
-            m.Regions = Regions.Select(r => r.Clone()).ToList();
             m.Vertices = Vertices.Select(v => v.Clone()).ToList();
             m.Transitions = Transitions.Select(t => t.Clone()).ToList();
             return m;
@@ -244,13 +255,12 @@ namespace FsmEditor.Core
 
         public static FsmModel CreateDefault(string name = "StateMachine", MachineKind kind = MachineKind.Behavioral) => new FsmModel
         {
-            Name = name,
             Kind = kind,
-            Regions = { new Region { Id = "r_root" } },
             Vertices =
             {
-                new Vertex { Id = "v_init", Type = VertexType.Initial, Parent = "r_root", X = 60, Y = 80, W = 20, H = 20 },
-                new Vertex { Id = "v_idle", Type = VertexType.State, Name = name == "Idle" ? "Idle1" : "Idle", Parent = "r_root", X = 160, Y = 60, W = 140, H = 60 },
+                new Vertex { Id = "top", Type = VertexType.State, Name = name, X = 0, Y = 0, W = 600, H = 360, Regions = { new Region { Id = "r_root" } } },
+                new Vertex { Id = "v_init", Type = VertexType.Initial, Parent = "r_root", X = 60, Y = 100, W = 20, H = 20 },
+                new Vertex { Id = "v_idle", Type = VertexType.State, Name = name == "Idle" ? "Idle1" : "Idle", Parent = "r_root", X = 160, Y = 80, W = 140, H = 60 },
             },
             Transitions = { new Transition { Id = "t_init", Source = "v_init", Target = "v_idle" } },
         };
@@ -258,16 +268,14 @@ namespace FsmEditor.Core
         /// <summary>Fills in defaults so partially specified models are safe to use.</summary>
         public FsmModel Normalize()
         {
-            Name = Name ?? "";
             Context = Context ?? "";
             Documentation = Documentation ?? "";
-            Regions = Regions ?? new List<Region>();
-            if (Regions.Count == 0) Regions.Add(new Region { Id = "r_root" });
             Vertices = Vertices ?? new List<Vertex>();
             Transitions = Transitions ?? new List<Transition>();
             foreach (var v in Vertices)
             {
                 v.Name = v.Name ?? "";
+                v.Parent = v.Parent ?? "";
                 v.Regions = v.Regions ?? new List<Region>();
                 v.Deferrable = v.Deferrable ?? new List<string>();
                 v.Anchors = v.Anchors ?? new List<string>();
@@ -313,7 +321,7 @@ namespace FsmEditor.Core
 
         /// <summary>
         /// Keeps the groups the diagram can show. A group is the vertices sharing a <see cref="Vertex.Group"/> id: those on
-        /// a state's border leave it, and so do those outside the region of its first member (in file order). A group left
+        /// a state's border, and the top state, leave it, and so do those outside the region of its first member (in file order). A group left
         /// with fewer than two members is dissolved.
         /// </summary>
         public void NormalizeGroups()
@@ -325,7 +333,7 @@ namespace FsmEditor.Core
             {
                 var border = v.Type == VertexType.ConnectionPointRef
                     || ((v.Type == VertexType.EntryPoint || v.Type == VertexType.ExitPoint) && ids.Contains(v.Parent));
-                if (string.IsNullOrEmpty(v.Group) || border)
+                if (string.IsNullOrEmpty(v.Group) || v.IsTop || border)
                 {
                     v.Group = "";
                     continue;
@@ -344,17 +352,17 @@ namespace FsmEditor.Core
             }
         }
 
-        /// <summary>Whether the machine can be started by default: an initial pseudostate in every top-level region that holds states.</summary>
-        public bool HasDefaultEntry() => Regions.All(r =>
+        /// <summary>Whether the machine can be started by default: an initial pseudostate in every region of its top state that holds states.</summary>
+        public bool HasDefaultEntry() => Top.Regions.All(r =>
             Vertices.Any(v => v.Parent == r.Id && v.Type == VertexType.Initial)
             || !Vertices.Any(v => v.Parent == r.Id && (v.Type == VertexType.State || v.Type == VertexType.Final)));
 
-        /// <summary>Entry/exit points owned by the state machine itself (placed in a top-level region), by name: the machines using it refer to them by name.</summary>
+        /// <summary>The machine's own entry and exit points, its top state's, by name: the machines using it refer to them by name.</summary>
         public List<ConnectionPointInfo> MachineConnectionPoints()
         {
-            var top = new HashSet<string>(Regions.Select(r => r.Id));
+            var top = Top.Id;
             return Vertices
-                .Where(v => (v.Type == VertexType.EntryPoint || v.Type == VertexType.ExitPoint) && top.Contains(v.Parent))
+                .Where(v => (v.Type == VertexType.EntryPoint || v.Type == VertexType.ExitPoint) && v.Parent == top)
                 .Select(v => new ConnectionPointInfo(v.Name, v.Name, v.Type == VertexType.EntryPoint ? PointKind.Entry : PointKind.Exit))
                 .ToList();
         }
@@ -506,7 +514,7 @@ namespace FsmEditor.Core
     /// <summary>What entering a machine leads to at once, through completion transitions alone, without waiting for an event.</summary>
     public sealed class AtOnce
     {
-        /// <summary>It may finish: every top-level region reaches a final state.</summary>
+        /// <summary>It may finish: every region of its top state reaches a final state.</summary>
         public bool Finishes { get; set; }
         /// <summary>The names of its exit points it may leave through.</summary>
         public List<string> Exits { get; set; } = new List<string>();
@@ -525,13 +533,12 @@ namespace FsmEditor.Core
         public FsmModel Model { get; }
         public Dictionary<string, Vertex> Vertices { get; } = new Dictionary<string, Vertex>();
         public Dictionary<string, Transition> Transitions { get; } = new Dictionary<string, Transition>();
-        /// <summary>Owner state of each region; null for top-level regions.</summary>
+        /// <summary>Owner state of each region.</summary>
         public Dictionary<string, Vertex> RegionOwner { get; } = new Dictionary<string, Vertex>();
 
         public ModelIndex(FsmModel model)
         {
             Model = model;
-            foreach (var r in model.Regions) RegionOwner[r.Id] = null;
             foreach (var v in model.Vertices)
             {
                 Vertices[v.Id] = v;
@@ -545,8 +552,6 @@ namespace FsmEditor.Core
         public Transition Transition(string id) => id != null && Transitions.TryGetValue(id, out var t) ? t : null;
 
         public bool IsRegion(string id) => id != null && RegionOwner.ContainsKey(id);
-
-        public bool IsTopRegion(string id) => Model.Regions.Any(r => r.Id == id);
 
         /// <summary>Vertices drawn on the border of a state (entry/exit points of a state and connection point references).</summary>
         public bool IsBorderVertex(Vertex v) =>
