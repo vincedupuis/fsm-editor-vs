@@ -10,7 +10,7 @@ This is the Visual Studio edition of [FSM Editor for VS Code](https://github.com
 
 ## Code generation
 
-*Generate Code...* turns a machine into source code with a [Jinja](https://jinja.palletsprojects.com/) template, running `fsm`, the command-line generator of FSM Editor ([fsm-cli](https://github.com/vincedupuis/fsm-cli)), which the extension bundles. One template can write several files per machine. Two templates are bundled, TypeScript (`ts`) and C++17 for [Boost.SML](https://github.com/boost-ext/sml) (`sml`), and any `*.jinja` template of your solution can be used. The same generator runs from a terminal or a build:
+*Generate Code...* turns a machine into source code with a [Jinja](https://jinja.palletsprojects.com/) template. The code generator is [fsm-cli](https://github.com/vincedupuis/fsm-cli), which the extension runs. One template can write several files per machine. Two templates are bundled, TypeScript (`ts`) and C++17 for [Boost.SML](https://github.com/boost-ext/sml) (`sml`), and any `*.jinja` template of your solution can be used. fsm-cli is also the `fsm` command-line tool, a single executable for Windows, macOS and Linux, for builds and CI:
 
 ```sh
 fsm write "models/**/*.fsm" --template ts --out src/generated
